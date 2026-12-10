@@ -26,11 +26,14 @@ if [ -n "$local_dir" ]; then
 fi
 echo "goichi $(go list -m -f '{{.Version}}{{with .Replace}} => {{.Path}}{{end}}' github.com/goichi-dev/goichi)"
 
+probes="${PROBES:-release ipv6 mcphttp fuzz}"
 exe=$(go env GOEXE)
 mkdir -p "$work/bin"
-for c in release quick ipv6 mcpserver mcpclient; do
-  go build -o "$work/bin/$c$exe" "./cmd/$c"
-done
+if [ "$probes" != fuzz ]; then
+  for c in release quick ipv6 mcpserver mcpclient; do
+    go build -o "$work/bin/$c$exe" "./cmd/$c"
+  done
+fi
 
 dir="$work"
 if command -v cygpath >/dev/null; then
@@ -39,9 +42,36 @@ fi
 export PROBE_BIN="$dir/bin" PROBE_WORK="$dir" PROBE_EXE="$exe"
 python="${PYTHON:-python3}"
 
+run_fuzz() {
+  if [ -z "${FUZZTIME:-}" ]; then
+    go test -count=1 ./fuzz
+    return
+  fi
+  local failed=0 ran=0 t targets
+  targets=$(go test -list '^Fuzz' ./fuzz | grep '^Fuzz') || return 1
+  for t in $targets; do
+    case " ${FUZZ:-$t} " in
+      *" $t "*) ;;
+      *) continue ;;
+    esac
+    echo "-- $t"
+    ran=$((ran + 1))
+    go test -run '^$' -fuzz "^$t\$" -fuzztime "$FUZZTIME" ./fuzz || failed=1
+  done
+  if [ "$ran" -eq 0 ]; then
+    echo "no fuzz target matches FUZZ=${FUZZ:-}"
+    return 1
+  fi
+  return $failed
+}
+
 status=0
-for p in ${PROBES:-release ipv6 mcphttp}; do
+for p in $probes; do
   echo "== $p"
-  "$python" -I -X utf8 "probes/$p.py" || status=1
+  if [ "$p" = fuzz ]; then
+    run_fuzz || status=1
+  else
+    "$python" -I -X utf8 "probes/$p.py" || status=1
+  fi
 done
 exit $status

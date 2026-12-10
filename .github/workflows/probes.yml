@@ -8,6 +8,9 @@ on:
       ref:
         description: goichi version, tag, branch or commit to probe
         default: master
+      fuzztime:
+        description: how long to fuzz each target
+        default: 3m
   push:
     branches: [master]
   pull_request:
@@ -53,8 +56,41 @@ jobs:
           GOICHI_REF: ${{ github.event_name == 'schedule' && 'master' || inputs.ref }}
         run: bash run.sh
 
+  fuzz:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26'
+          check-latest: true
+          cache: false
+
+      - name: corpus directory
+        id: corpus
+        run: echo "dir=$(go env GOCACHE)/fuzz" >> "$GITHUB_OUTPUT"
+
+      - name: restore and keep the corpus
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.corpus.outputs.dir }}
+          key: fuzz-corpus-${{ github.run_id }}
+          restore-keys: fuzz-corpus-
+
+      - name: fuzz
+        env:
+          GOICHI_REF: ${{ github.event_name == 'schedule' && 'master' || inputs.ref }}
+          FUZZTIME: ${{ inputs.fuzztime || '3m' }}
+          PROBES: fuzz
+        run: bash run.sh
+
   report:
-    needs: probes
+    needs: [probes, fuzz]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:
@@ -65,12 +101,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PROBES_RESULT: ${{ needs.probes.result }}
+          FUZZ_RESULT: ${{ needs.fuzz.result }}
         run: |
+          summary="probes: $PROBES_RESULT, fuzzing: $FUZZ_RESULT"
           open=$(gh issue list -R "$REPO" --label probe-failure --state open --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
-            gh issue comment "$open" -R "$REPO" --body "Failed again: $RUN_URL"
+            gh issue comment "$open" -R "$REPO" --body "Failed again ($summary): $RUN_URL"
           else
             gh issue create -R "$REPO" --label probe-failure \
               --title "Nightly probes failed against goichi master" \
-              --body "The nightly run against goichi master failed: $RUN_URL"
+              --body "The nightly run against goichi master failed ($summary): $RUN_URL"
           fi

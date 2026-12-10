@@ -3,8 +3,9 @@ module github.com/goichi-dev/goichi-probes
 go 1.26.0
 
 require (
-	github.com/goichi-dev/goichi v0.14.0
+	github.com/goichi-dev/goichi v0.15.1-0.20261210141443-b2cd8f15d249
 	github.com/modelcontextprotocol/go-sdk v1.9.1
+	github.com/valyala/fasthttp v1.82.0
 )
 
 require (
@@ -30,7 +31,6 @@ require (
 	github.com/soheilhy/cmux v0.1.5 // indirect
 	github.com/sosodev/duration v1.4.0 // indirect
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
-	github.com/valyala/fasthttp v1.82.0 // indirect
 	github.com/vektah/gqlparser/v2 v2.5.64 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	golang.org/x/net v0.65.0 // indirect

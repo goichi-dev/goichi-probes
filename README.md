@@ -6,7 +6,8 @@ Attacker-side runtime checks for [goichi](https://github.com/goichi-dev/goichi).
 They start real goichi servers on loopback and send them what an attacker would:
 smuggled requests, path traversal, deeply nested JSON, forged proxy headers,
 forged or expired tokens, DNS-rebinding origins. A check passes when goichi
-refuses it the way it promises to.
+refuses it the way it promises to. Go fuzz targets hold the same promises
+against generated input.
 
 goichi keeps no tests in its own repository; these checks live here instead and
 run against goichi's `master` every night, so a change that weakens a defence is
@@ -19,6 +20,7 @@ found the day after it is merged.
 | `release` | the README quick start; routing; path traversal on `Static`; JSON nesting up to 2M levels; request smuggling (CL+TE, duplicate Content-Length, malformed Transfer-Encoding, bare LF, CR in headers) directly and through the reverse proxy; forwarding headers from untrusted and trusted proxies, for HTTP and WebSocket; MQTT and raw-TCP MCP auth; secrets kept out of logs |
 | `ipv6` | every protocol server and the TCP proxy on `::1`; `IPHash` sends a client's WebSocket to the backend its HTTP requests reach |
 | `mcphttp` | MCP Streamable HTTP: Origin and DNS rebinding, cross-site form posts, methods, batches, sizes, nesting, proxied clients without auth, bad, expired and `alg: none` tokens, claims, tool timeouts and panics, through the official MCP Go SDK |
+| `fuzz` | Go fuzz targets in [`fuzz/`](fuzz): the router against a reference matcher (priority, parameter names, catch-alls); `Redirect` and `RedirectExternal` against a browser's reading of the URL; `ClientIP` spoofing; `Static`, `SendFile`, `SendFS`, `Download` (files outside the root, `Range`, `Content-Disposition`); `SetCookie` attribute injection; SSE event framing; `Bind` and its validation; JWT and JWKS key and algorithm choice; MCP Streamable HTTP replies |
 
 ## Running
 
@@ -30,18 +32,32 @@ bash run.sh                        # against the goichi version in go.mod
 GOICHI_REF=master bash run.sh      # against goichi master, or any tag or commit
 PROBES=mcphttp bash run.sh         # one set
 GOICHI_DIR=../goichi bash run.sh   # against a local goichi checkout, before pushing
+PROBES=fuzz FUZZTIME=2m bash run.sh                    # fuzz every target for 2 minutes
+PROBES=fuzz FUZZTIME=10m FUZZ=FuzzRouter bash run.sh   # one target
 ```
 
 `run.sh` puts `go.mod` back the way it was when it finishes. On Windows, point
 `PYTHON` at a Windows Python.
 
+Without `FUZZTIME` the fuzz targets run once over their seed inputs, as ordinary
+tests. A failure names the promise that broke but not the input behind it; set
+`FUZZ_DETAIL=1` to print the values. An input that fails while fuzzing is saved
+under `fuzz/testdata/fuzz/`, where `go test` replays it on every run until it is
+deleted.
+
 ## In CI
 
 - Every night at 02:17 (UTC+7) the probes run against goichi `master`. A failure
   opens an issue labelled `probe-failure`, or comments on the open one.
+- Every night each fuzz target also runs for three minutes against goichi
+  `master`, continuing from the corpus of the last run that passed, which is kept
+  in the Actions cache. A failure opens or comments on the same issue. Run logs are
+  public, so a failure there does not show the input: rerun that target locally
+  (`FUZZ=<target>` above) to find it.
 - **Run workflow** on the Probes workflow takes any goichi tag, branch or commit,
-  for checking a commit before it is tagged.
-- Pushes and pull requests here run against the version pinned in `go.mod`.
+  for checking a commit before it is tagged, and how long to fuzz each target.
+- Pushes and pull requests here run against the version pinned in `go.mod`, with
+  the fuzz targets over their seed inputs only.
 
 ## Licence
 
