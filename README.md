@@ -29,6 +29,7 @@ Needs Go and Python 3. The checks use loopback ports 3000, 3120-3123, 3130,
 bash run.sh                        # against the goichi version in go.mod
 GOICHI_REF=master bash run.sh      # against goichi master, or any tag or commit
 PROBES=mcphttp bash run.sh         # one set
+GOICHI_DIR=../goichi bash run.sh   # against a local goichi checkout, before pushing
 ```
 
 `run.sh` puts `go.mod` back the way it was when it finishes. On Windows, point

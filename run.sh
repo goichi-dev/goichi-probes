@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 ref="${GOICHI_REF:-}"
+local_dir="${GOICHI_DIR:-}"
 work=$(mktemp -d)
 mkdir -p "$work/backup"
 cp go.mod go.sum "$work/backup/"
@@ -19,7 +20,11 @@ if [ -n "$ref" ]; then
   go get "github.com/goichi-dev/goichi@$ref"
   go mod tidy
 fi
-echo "goichi $(go list -m -f '{{.Version}}' github.com/goichi-dev/goichi)"
+if [ -n "$local_dir" ]; then
+  go mod edit -replace "github.com/goichi-dev/goichi=$local_dir"
+  go mod tidy
+fi
+echo "goichi $(go list -m -f '{{.Version}}{{with .Replace}} => {{.Path}}{{end}}' github.com/goichi-dev/goichi)"
 
 exe=$(go env GOEXE)
 mkdir -p "$work/bin"
