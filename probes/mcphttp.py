@@ -1,4 +1,4 @@
-import base64, hashlib, hmac, http.client, json, os, subprocess, sys, time
+import base64, hashlib, hmac, http.client, json, os, re, socket, subprocess, sys, time
 
 BIN = os.environ["PROBE_BIN"]
 EXE = os.environ.get("PROBE_EXE", "")
@@ -85,8 +85,12 @@ try:
     expect("notification -> 202", 202, P, body=b'{"jsonrpc":"2.0","method":"notifications/initialized"}')
     expect("Accept text/html only -> 406", 406, P, headers=dict(JSON, Accept="text/html"))
     expect("other path -> 404", 404, P, path="/other")
-    big = b'{"jsonrpc":"2.0","id":1,"method":"ping","x":"' + b"a" * 2000000 + b'"}'
-    expect("2MB body -> 413", 413, P, body=big)
+    s = socket.create_connection(("127.0.0.1", P), timeout=10)
+    s.sendall(b"POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 2000000\r\n\r\n{")
+    head = s.recv(4096)
+    s.close()
+    m = re.match(rb"HTTP/1\.1 (\d{3})", head)
+    check("2MB body -> 413 before it is read", m and m.group(1) == b"413", head[:120])
     for d in (20000, 500000):
         nest = b'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"echo","arguments":{"message":' + b"[" * d + b"]" * d + b"}}}"
         expect("json nesting %d -> 400" % d, 400, P, body=nest)
