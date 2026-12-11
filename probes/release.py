@@ -215,10 +215,14 @@ try:
             for h, v in want.items():
                 check("forwarded %s %s %s = %s" % (kind, who, h, v or "absent"), hv(r, h) == v, hv(r, h))
 
-    check("mqtt no auth, loopback -> accepted", connack(3183) == 0, connack(3183))
-    check("mqtt jwt, no token -> refused", connack(3185) == 5, connack(3185))
-    check("mqtt jwt, bad token -> refused", connack(3185, "bad") == 5, connack(3185, "bad"))
-    check("mqtt jwt, good token -> accepted", connack(3185, jwt()) == 0, connack(3185, jwt()))
+    v = connack(3183)
+    check("mqtt no auth, loopback -> accepted", v == 0, v)
+    v = connack(3185)
+    check("mqtt jwt, no token -> refused", v == 5, v)
+    v = connack(3185, "bad")
+    check("mqtt jwt, bad token -> refused", v == 5, v)
+    v = connack(3185, jwt())
+    check("mqtt jwt, good token -> accepted", v == 0, v)
     init = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}
     call = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "t", "arguments": {}}}
     r = mcp(3184, [init, call])
