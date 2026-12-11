@@ -20,6 +20,7 @@ found the day after it is merged.
 | `release` | the README quick start; routing; path traversal on `Static`; JSON nesting up to 2M levels; request smuggling (CL+TE, duplicate Content-Length, malformed Transfer-Encoding, bare LF, CR in headers) directly and through the reverse proxy; forwarding headers from untrusted and trusted proxies, for HTTP and WebSocket; MQTT and raw-TCP MCP auth; secrets kept out of logs |
 | `ipv6` | every protocol server and the TCP proxy on `::1`; `IPHash` sends a client's WebSocket to the backend its HTTP requests reach |
 | `mcphttp` | MCP Streamable HTTP: Origin and DNS rebinding, cross-site form posts, methods, batches, sizes, nesting, proxied clients without auth, bad, expired and `alg: none` tokens, claims, tool timeouts and panics, through the official MCP Go SDK |
+| `errors` | what a client, `Logger`, `Prometheus` and middleware calling `Context.AnswerError` see when a handler or a middleware fails: handler errors, validation and bind errors, errors under `Timeout`, errors a middleware creates or wraps, a middleware that maps an error to its own response, and panics, with goichi's default error handler and an app's own; the error text never reaches the client, the `ErrorHandler` runs once, the requests in flight return to idle, `Context.JSON` replaces the body, values set under `Timeout` survive |
 | `fuzz` | Go fuzz targets in [`fuzz/`](fuzz): the router against a reference matcher (priority, parameter names, catch-alls); `Redirect` and `RedirectExternal` against a browser's reading of the URL; `ClientIP` spoofing; `Static`, `SendFile`, `SendFS`, `Download` (files outside the root, `Range`, `Content-Disposition`); `SetCookie` attribute injection; SSE event framing; `Bind` and its validation; JWT and JWKS key and algorithm choice; MCP Streamable HTTP replies |
 
 ## Running
@@ -30,7 +31,7 @@ Needs Go and Python 3. The checks use loopback ports 3000, 3120-3123, 3130,
 ```bash
 bash run.sh                        # against the goichi version in go.mod
 GOICHI_REF=master bash run.sh      # against goichi master, or any tag or commit
-PROBES=mcphttp bash run.sh         # one set
+PROBES=mcphttp bash run.sh         # one set (release, ipv6, mcphttp, errors, fuzz)
 GOICHI_DIR=../goichi bash run.sh   # against a local goichi checkout, before pushing
 PROBES=fuzz FUZZTIME=2m bash run.sh                    # fuzz every target for 2 minutes
 PROBES=fuzz FUZZTIME=10m FUZZ=FuzzRouter bash run.sh   # one target
