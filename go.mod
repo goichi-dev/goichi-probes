@@ -3,7 +3,7 @@ module github.com/goichi-dev/goichi-probes
 go 1.26.0
 
 require (
-	github.com/goichi-dev/goichi v0.15.1
+	github.com/goichi-dev/goichi v0.16.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/valyala/fasthttp v1.82.0
 )
