@@ -3,6 +3,7 @@ module github.com/goichi-dev/goichi-probes
 go 1.26.0
 
 require (
+	github.com/goccy/go-json v0.12.0
 	github.com/goichi-dev/goichi v0.16.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/valyala/fasthttp v1.82.0
@@ -15,7 +16,6 @@ require (
 	github.com/eclipse/paho.mqtt.golang v1.5.2 // indirect
 	github.com/fasthttp/websocket v1.5.12 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
-	github.com/goccy/go-json v0.12.0 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/google/uuid v1.6.0 // indirect
