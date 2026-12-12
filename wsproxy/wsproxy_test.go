@@ -106,8 +106,8 @@ func TestTheTunnelOutlivesTheTimeout(t *testing.T) {
 func TestAnUpstreamThatDoesNotAnswer(t *testing.T) {
 	_, r := connect(t, upstream(t, func(net.Conn) { time.Sleep(20 * time.Second) }))
 	begin := time.Now()
-	if _, err := r.ReadByte(); err == nil || time.Since(begin) > 5*time.Second {
-		t.Errorf("the client waited %v: %v", time.Since(begin), err)
+	if res, err := http.ReadResponse(r, nil); err != nil || res.StatusCode != 504 || time.Since(begin) > 5*time.Second {
+		t.Errorf("the client waited %v: %v %v", time.Since(begin), res, err)
 	}
 }
 
