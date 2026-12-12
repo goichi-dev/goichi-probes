@@ -21,6 +21,8 @@ found the day after it is merged.
 | `ipv6` | every protocol server and the TCP proxy on `::1`; `IPHash` sends a client's WebSocket to the backend its HTTP requests reach |
 | `mcphttp` | MCP Streamable HTTP: Origin and DNS rebinding, cross-site form posts, methods, batches, sizes, nesting, proxied clients without auth, bad, expired and `alg: none` tokens, claims, tool timeouts and panics, through the official MCP Go SDK |
 | `errors` | what a client, `Logger`, `Prometheus` and middleware calling `Context.AnswerError` see when a handler or a middleware fails: handler errors, validation and bind errors, errors under `Timeout`, errors a middleware creates or wraps, a middleware that maps an error to its own response, and panics, with goichi's default error handler and an app's own; the error text never reaches the client, the `ErrorHandler` runs once, the requests in flight return to idle, `Context.JSON` replaces the body, values set under `Timeout` survive |
+| `session` | server-side sessions: an ID the client made up is never adopted, login changes the ID, malformed cookies, logout, a request in flight cannot revive a session that logout or login ended, idle and absolute timeouts, cookie attributes, a failing store answers 500 without its error text, anonymous traffic stores nothing |
+| `upload` | `SaveUpload`: hostile file names, content that is not what its name and `Content-Type` say, sizes around the limit, nothing left on disk after a refusal, file mode |
 | `fuzz` | Go fuzz targets in [`fuzz/`](fuzz): the router against a reference matcher (priority, parameter names, catch-alls); `Redirect` and `RedirectExternal` against a browser's reading of the URL; `ClientIP` spoofing; `Static`, `SendFile`, `SendFS`, `Download` (files outside the root, `Range`, `Content-Disposition`); `SetCookie` attribute injection; SSE event framing; `Bind` and its validation; JWT and JWKS key and algorithm choice; MCP Streamable HTTP replies |
 
 ## Running
@@ -31,7 +33,7 @@ Needs Go and Python 3. The checks use loopback ports 3000, 3120-3123, 3130,
 ```bash
 bash run.sh                        # against the goichi version in go.mod
 GOICHI_REF=master bash run.sh      # against goichi master, or any tag or commit
-PROBES=mcphttp bash run.sh         # one set (release, ipv6, mcphttp, errors, fuzz)
+PROBES=mcphttp bash run.sh         # one set (release, ipv6, mcphttp, errors, session, upload, fuzz)
 GOICHI_DIR=../goichi bash run.sh   # against a local goichi checkout, before pushing
 PROBES=fuzz FUZZTIME=2m bash run.sh                    # fuzz every target for 2 minutes
 PROBES=fuzz FUZZTIME=10m FUZZ=FuzzRouter bash run.sh   # one target
