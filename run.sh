@@ -33,7 +33,7 @@ if [ -n "$local_dir" ]; then
 fi
 echo "goichi $(go list -m -f '{{.Version}}{{with .Replace}} => {{.Path}}{{end}}' github.com/goichi-dev/goichi)"
 
-probes="${PROBES:-release ipv6 mcphttp errors panics shutdown http websocket proxy logs docs httpclient ratelimit cors session upload fuzz}"
+probes="${PROBES:-release ipv6 mcphttp errors panics shutdown http websocket proxy logs docs httpclient ratelimit cors session upload options fuzz}"
 exe=$(go env GOEXE)
 mkdir -p "$work/bin"
 if [[ " $probes " =~ \ (release|ipv6|mcphttp)\  ]]; then
@@ -83,7 +83,7 @@ for p in $probes; do
       echo "-- with Redis"
       go test -count=1 ./session || status=1
     fi
-  elif [ "$p" = panics ] || [ "$p" = shutdown ] || [ "$p" = docs ] || [ "$p" = httpclient ] || [ "$p" = ratelimit ] || [ "$p" = logs ] || [ "$p" = cors ] || [ "$p" = upload ]; then
+  elif [ "$p" = panics ] || [ "$p" = shutdown ] || [ "$p" = docs ] || [ "$p" = httpclient ] || [ "$p" = ratelimit ] || [ "$p" = logs ] || [ "$p" = cors ] || [ "$p" = upload ] || [ "$p" = options ]; then
     go test -count=1 "./$p" || status=1
   elif [ "$p" = http ]; then
     go test -count=1 ./httpbasics || status=1
