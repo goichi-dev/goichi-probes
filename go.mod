@@ -6,11 +6,12 @@ require (
 	github.com/coder/websocket v1.8.16
 	github.com/eclipse/paho.mqtt.golang v1.5.2
 	github.com/goccy/go-json v0.12.0
-	github.com/goichi-dev/goichi v0.18.0
+	github.com/goichi-dev/goichi v0.18.1-0.20261212060822-40c73a494cd9
 	github.com/goichi-dev/goichi/session/redisstore v0.1.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/valyala/fasthttp v1.82.0
+	google.golang.org/grpc v1.85.1
 )
 
 require (
@@ -44,6 +45,5 @@ require (
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
-	google.golang.org/grpc v1.85.1 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )
