@@ -18,10 +18,13 @@ if [ -n "$ref" ]; then
     *[!A-Za-z0-9._/-]*) echo "invalid GOICHI_REF: $ref"; exit 2 ;;
   esac
   go get "github.com/goichi-dev/goichi@$ref"
+  go get "github.com/goichi-dev/goichi/session/redisstore@$ref" 2>/dev/null ||
+    echo "session/redisstore has no $ref, keeping the pinned version"
   go mod tidy
 fi
 if [ -n "$local_dir" ]; then
   go mod edit -replace "github.com/goichi-dev/goichi=$local_dir"
+  go mod edit -replace "github.com/goichi-dev/goichi/session/redisstore=$local_dir/session/redisstore"
   go mod tidy
 fi
 echo "goichi $(go list -m -f '{{.Version}}{{with .Replace}} => {{.Path}}{{end}}' github.com/goichi-dev/goichi)"
@@ -70,8 +73,14 @@ for p in $probes; do
   echo "== $p"
   if [ "$p" = fuzz ]; then
     run_fuzz || status=1
-  elif [ "$p" = session ] || [ "$p" = upload ]; then
-    go test -count=1 "./$p" || status=1
+  elif [ "$p" = session ]; then
+    REDIS_ADDR="" go test -count=1 ./session || status=1
+    if [ -n "${REDIS_ADDR:-}" ]; then
+      echo "-- with Redis"
+      go test -count=1 ./session || status=1
+    fi
+  elif [ "$p" = upload ]; then
+    go test -count=1 ./upload || status=1
   elif [ "$p" = errors ]; then
     go test -count=1 ./errorflow || status=1
   else

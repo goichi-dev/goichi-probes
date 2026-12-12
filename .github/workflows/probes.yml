@@ -21,6 +21,16 @@ permissions:
 jobs:
   probes:
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:8.6.10-alpine@sha256:5624857f9a20b7d187dcf8d14b2aa7a5e4bf853ffb8658ceb83b6dfa74d6ab22
+        ports:
+          - 127.0.0.1:6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,6 +63,7 @@ jobs:
 
       - name: probes
         env:
+          REDIS_ADDR: 127.0.0.1:6379
           GOICHI_REF: ${{ github.event_name == 'schedule' && 'master' || inputs.ref }}
         run: bash run.sh
 

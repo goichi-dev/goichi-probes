@@ -5,13 +5,16 @@ go 1.26.0
 require (
 	github.com/goccy/go-json v0.12.0
 	github.com/goichi-dev/goichi v0.16.1-0.20261212041329-9cb10b1d2b9c
+	github.com/goichi-dev/goichi/session/redisstore v0.0.0-20261212041329-9cb10b1d2b9c
 	github.com/modelcontextprotocol/go-sdk v1.9.1
+	github.com/redis/go-redis/v9 v9.24.1
 	github.com/valyala/fasthttp v1.82.0
 )
 
 require (
 	github.com/99designs/gqlgen v0.17.98 // indirect
 	github.com/agnivade/levenshtein v1.2.2 // indirect
+	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/coder/websocket v1.8.16 // indirect
 	github.com/eclipse/paho.mqtt.golang v1.5.2 // indirect
 	github.com/fasthttp/websocket v1.5.12 // indirect
@@ -33,6 +36,7 @@ require (
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	github.com/vektah/gqlparser/v2 v2.5.64 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
+	go.uber.org/atomic v1.12.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/oauth2 v0.36.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
