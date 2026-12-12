@@ -165,6 +165,9 @@ func TestStartAgain(t *testing.T) {
 				}
 			}
 			t.Errorf("%s, started three times: %v %q", name, err, why[:min(len(why), 3)])
+			if _, race, ok := strings.Cut(string(out), "WARNING: DATA RACE"); ok {
+				t.Log(race)
+			}
 		}
 	}
 }
