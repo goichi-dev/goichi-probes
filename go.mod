@@ -3,8 +3,10 @@ module github.com/goichi-dev/goichi-probes
 go 1.26.0
 
 require (
+	github.com/coder/websocket v1.8.16
+	github.com/eclipse/paho.mqtt.golang v1.5.2
 	github.com/goccy/go-json v0.12.0
-	github.com/goichi-dev/goichi v0.17.1-0.20261212050148-b76d580834a6
+	github.com/goichi-dev/goichi v0.17.1-0.20261212051038-0953ee1e6f53
 	github.com/goichi-dev/goichi/session/redisstore v0.1.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/redis/go-redis/v9 v9.24.1
@@ -15,8 +17,6 @@ require (
 	github.com/99designs/gqlgen v0.17.98 // indirect
 	github.com/agnivade/levenshtein v1.2.2 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
-	github.com/coder/websocket v1.8.16 // indirect
-	github.com/eclipse/paho.mqtt.golang v1.5.2 // indirect
 	github.com/fasthttp/websocket v1.5.12 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
