@@ -211,8 +211,15 @@ func TestLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := dial(t, addr, "/ws", nil); err != nil {
+	b, _, err := dial(t, addr, "/ws", nil)
+	if err != nil {
 		t.Fatal(err)
+	}
+	for _, c := range []*ws.Conn{a, b} {
+		_ = c.Write(t.Context(), ws.MessageText, []byte("here"))
+		if _, err := read(t, c); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, res, err := dial(t, addr, "/ws", nil); err == nil || res == nil || res.StatusCode != 503 {
 		t.Errorf("a connection over the limit: %v", err)
