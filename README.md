@@ -33,6 +33,7 @@ found the day after it is merged.
 | `cors` | origins that only look like an allowed one, `null`, a missing origin, credentials off by default and refused with `*` or `null`, `Vary: Origin` on every answer |
 | `session` | server-side sessions: an ID the client made up is never adopted, login changes the ID, malformed cookies, logout, a request in flight cannot revive a session that logout or login ended, idle and absolute timeouts, cookie attributes, a failing store answers 500 without its error text, anonymous traffic stores nothing; with `REDIS_ADDR` set, all of it again on `session/redisstore` |
 | `upload` | `SaveUpload`: hostile file names, content that is not what its name and `Content-Type` say, sizes around the limit, nothing left on disk after a refusal, file mode |
+| `options` | every configuration option that no other set covers does what its documentation says: caching never hands one caller the answer of another, limits of MQTT, gRPC, GraphQL, MCP and WebSocket servers hold before a client has logged in, half a TLS configuration never serves clear text, each protocol on a shared port is encrypted, hostile GraphQL queries stay cheap, silent clients are dropped |
 | `fuzz` | Go fuzz targets in [`fuzz/`](fuzz): the router against a reference matcher (priority, parameter names, catch-alls); `Redirect` and `RedirectExternal` against a browser's reading of the URL; `ClientIP` spoofing; `Static`, `SendFile`, `SendFS`, `Download` (files outside the root, `Range`, `Content-Disposition`); `SetCookie` attribute injection; SSE event framing; `Bind` and its validation; JWT and JWKS key and algorithm choice; MCP Streamable HTTP replies |
 
 ## Running
@@ -43,7 +44,7 @@ Needs Go and Python 3. The checks use loopback ports 3000, 3120-3123, 3130,
 ```bash
 bash run.sh                        # against the goichi version in go.mod
 GOICHI_REF=master bash run.sh      # against goichi master, or any tag or commit
-PROBES=mcphttp bash run.sh         # one set (release, ipv6, mcphttp, errors, panics, cors, session, upload, fuzz)
+PROBES=mcphttp bash run.sh         # one set (release, ipv6, mcphttp, errors, panics, cors, session, upload, options, fuzz)
 GOICHI_DIR=../goichi bash run.sh   # against a local goichi checkout, before pushing
 REDIS_ADDR=127.0.0.1:6379 PROBES=session bash run.sh   # the session set on Redis too; uses keys under probe:
 PROBES=fuzz FUZZTIME=2m bash run.sh                    # fuzz every target for 2 minutes
