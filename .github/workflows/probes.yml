@@ -95,7 +95,7 @@ jobs:
           REDIS_ADDR: 127.0.0.1:6379
           GOICHI_REF: ${{ github.event_name == 'schedule' && 'master' || inputs.ref }}
           GOFLAGS: -race
-          PROBES: errors panics shutdown http websocket proxy logs docs httpclient ratelimit cors session upload options fuzz
+          PROBES: errors panics shutdown http websocket proxy crosstalk logs docs httpclient ratelimit cors session upload options fuzz
         run: bash run.sh
 
   fuzz:

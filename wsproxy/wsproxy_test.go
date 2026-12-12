@@ -2,9 +2,13 @@ package wsproxy
 
 import (
 	"bufio"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -115,5 +119,61 @@ func TestTimeoutMiddlewareIsReported(t *testing.T) {
 	_, r := connect(t, upstream(t, switching), middleware.Timeout(time.Second))
 	if res, err := http.ReadResponse(r, nil); err != nil || res.StatusCode != 500 {
 		t.Errorf("an upgrade that cannot work was answered %v %v", res, err)
+	}
+}
+
+func TestUpgradesAtOnceStayApart(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				r, err := http.ReadRequest(bufio.NewReader(c))
+				if err != nil {
+					return
+				}
+				_, _ = io.WriteString(c, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nX-Saw: "+r.Header.Get("Authorization")+"\r\n\r\n")
+			}()
+		}
+	}()
+	probe, _ := connect(t, ln.Addr().String())
+	addr := probe.RemoteAddr().String()
+	var mixed, broken atomic.Int32
+	var wg sync.WaitGroup
+	for w := range 64 {
+		wg.Go(func() {
+			for i := range 60 {
+				who := fmt.Sprintf("user-%d-%d%s", w, i, strings.Repeat("x", w))
+				c, err := net.Dial("tcp", addr)
+				if err != nil {
+					continue
+				}
+				_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+				_, _ = io.WriteString(c, strings.Replace(handshake, "Host: x\r\n", "Host: x\r\nAuthorization: "+who+"\r\n", 1))
+				res, err := http.ReadResponse(bufio.NewReader(c), nil)
+				switch {
+				case err != nil || res.StatusCode != 101:
+					broken.Add(1)
+				case res.Header.Get("X-Saw") != who:
+					mixed.Add(1)
+				}
+				_ = c.Close()
+			}
+		})
+	}
+	wg.Wait()
+	if mixed.Load() > 0 {
+		t.Errorf("%d of %d upgrades reached the upstream with the credentials of another client", mixed.Load(), 64*60)
+	}
+	if broken.Load() > 0 {
+		t.Errorf("%d of %d upgrades failed", broken.Load(), 64*60)
 	}
 }
