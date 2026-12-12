@@ -2,15 +2,19 @@ package session
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"io"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/goichi-dev/goichi"
 	"github.com/goichi-dev/goichi/session"
+	"github.com/goichi-dev/goichi/session/redisstore"
+	"github.com/redis/go-redis/v9"
 )
 
 const planted = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
@@ -18,8 +22,14 @@ const planted = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 type rig struct {
 	t       *testing.T
 	app     *goichi.App
-	store   *session.MemoryStore
+	store   session.Store
 	in, out chan struct{}
+}
+
+type redisStore struct {
+	*redisstore.Store
+	Client *redis.Client
+	prefix string
 }
 
 type reply struct {
@@ -29,9 +39,48 @@ type reply struct {
 	raw    string
 }
 
+func newStore(t *testing.T) session.Store {
+	t.Helper()
+	addr := os.Getenv("REDIS_ADDR")
+	if addr == "" {
+		return session.NewMemoryStore()
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: addr})
+	s := redisStore{Client: rdb, prefix: "probe:" + rand.Text() + ":"}
+	s.Store = redisstore.New(rdb, redisstore.WithPrefix(s.prefix))
+	t.Cleanup(func() {
+		for _, key := range s.keys(t) {
+			rdb.Del(context.Background(), key)
+		}
+		_ = rdb.Close()
+	})
+	return s
+}
+
+func (s redisStore) keys(t *testing.T) []string {
+	t.Helper()
+	keys, err := s.Client.Keys(context.Background(), s.prefix+"*").Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return keys
+}
+
+func stored(t *testing.T, s session.Store) int {
+	t.Helper()
+	switch s := s.(type) {
+	case *session.MemoryStore:
+		return s.Len()
+	case redisStore:
+		return len(s.keys(t))
+	}
+	t.Fatalf("cannot count sessions in a %T", s)
+	return 0
+}
+
 func newRig(t *testing.T, change func(*session.Config)) *rig {
 	t.Helper()
-	r := &rig{t: t, store: session.NewMemoryStore(), in: make(chan struct{}), out: make(chan struct{})}
+	r := &rig{t: t, store: newStore(t), in: make(chan struct{}), out: make(chan struct{})}
 	cfg := session.Config{Store: r.store}
 	if change != nil {
 		change(&cfg)
@@ -101,7 +150,7 @@ func TestAnonymousTrafficStoresNothing(t *testing.T) {
 			t.Errorf("%s set a cookie", path)
 		}
 	}
-	if n := r.store.Len(); n != 0 {
+	if n := stored(t, r.store); n != 0 {
 		t.Errorf("%d sessions stored", n)
 	}
 }
@@ -151,7 +200,7 @@ func TestLogout(t *testing.T) {
 		t.Error("logout did not clear the cookie")
 	}
 	r.wantUser("after logout", ck, "nobody")
-	if n := r.store.Len(); n != 0 {
+	if n := stored(t, r.store); n != 0 {
 		t.Errorf("%d sessions left after logout", n)
 	}
 }
@@ -204,10 +253,41 @@ func TestCookieAttributes(t *testing.T) {
 	}
 }
 
-type brokenStore struct{ *session.MemoryStore }
+type brokenStore struct{ session.Store }
 
 func (brokenStore) Get(context.Context, string) ([]byte, error) {
 	return nil, errors.New("dial tcp 10.0.0.5:6379: refused")
+}
+
+func TestUpdateNeedsALiveSession(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	check := func(step string, want bool) {
+		t.Helper()
+		ok, err := s.Update(ctx, planted, []byte("new"), time.Minute)
+		if err != nil || ok != want {
+			t.Errorf("%s: Update reported %v (%v), want %v", step, ok, err, want)
+		}
+		if got, err := s.Get(ctx, planted); err != nil || (string(got) == "new") != want {
+			t.Errorf("%s: the store holds %d bytes (%v)", step, len(got), err)
+		}
+	}
+	set := func(ttl time.Duration) {
+		t.Helper()
+		if err := s.Set(ctx, planted, []byte("old"), ttl); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("never stored", false)
+	set(time.Minute)
+	check("live", true)
+	if err := s.Delete(ctx, planted); err != nil {
+		t.Fatal(err)
+	}
+	check("deleted", false)
+	set(300 * time.Millisecond)
+	time.Sleep(500 * time.Millisecond)
+	check("expired", false)
 }
 
 func TestStoreFailureFailsClosed(t *testing.T) {
