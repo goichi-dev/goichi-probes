@@ -22,8 +22,8 @@ github.com/go-viper/mapstructure/v2 v2.5.0 h1:vM5IJoUAy3d7zRSVtIwQgBj7BiWtMPfmPE
 github.com/go-viper/mapstructure/v2 v2.5.0/go.mod h1:oJDH3BJKyqBA2TXFhDsKDGDTlndYOZ6rGS0BRZIxGhM=
 github.com/goccy/go-json v0.12.0 h1:pD+oWouAiz4yruwXIt/iT+lOMeyhr1aTtxzaMP/RgVI=
 github.com/goccy/go-json v0.12.0/go.mod h1:3NdmfEkZlB7YI5UFw/qdFKq8XN1aiWR0YyRPWZNQltY=
-github.com/goichi-dev/goichi v0.19.1-0.20261212074931-4e0c851d69ad h1:RlvoOdKakBs4kOAy6y+VHFb6iKgeSk6D/jYwuMlWBLM=
-github.com/goichi-dev/goichi v0.19.1-0.20261212074931-4e0c851d69ad/go.mod h1:be1ijYkOq64GU57k+ZUsjVDFkp/80+H/K0bK5dvec04=
+github.com/goichi-dev/goichi v0.19.1-0.20261212080644-2f1f9e5ef745 h1:AWUyzTKtMWZJBwr22j4JZKPw271+Uxiwmpzj4mSdaBw=
+github.com/goichi-dev/goichi v0.19.1-0.20261212080644-2f1f9e5ef745/go.mod h1:be1ijYkOq64GU57k+ZUsjVDFkp/80+H/K0bK5dvec04=
 github.com/goichi-dev/goichi/middleware/redislimit v0.0.0-20261212074931-4e0c851d69ad h1:dIBB7m+XYVl/XdcsCPVLaaqqFmhvcoJJHlMZRxa4/Q0=
 github.com/goichi-dev/goichi/middleware/redislimit v0.0.0-20261212074931-4e0c851d69ad/go.mod h1:J6ve/nfKIpWveo9ZMv2oOzDqn2OTfvEvvZ1KEAGwTOE=
 github.com/goichi-dev/goichi/session/redisstore v0.1.0 h1:GgW7r603VH/DXMA2u9n9+9rVzvVRhNc5bvGWawn+F6Q=

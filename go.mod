@@ -6,7 +6,7 @@ require (
 	github.com/coder/websocket v1.8.16
 	github.com/eclipse/paho.mqtt.golang v1.5.2
 	github.com/goccy/go-json v0.12.0
-	github.com/goichi-dev/goichi v0.19.1-0.20261212074931-4e0c851d69ad
+	github.com/goichi-dev/goichi v0.19.1-0.20261212080644-2f1f9e5ef745
 	github.com/goichi-dev/goichi/middleware/redislimit v0.0.0-20261212074931-4e0c851d69ad
 	github.com/goichi-dev/goichi/session/redisstore v0.1.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
