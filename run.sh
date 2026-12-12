@@ -29,7 +29,7 @@ if [ -n "$local_dir" ]; then
 fi
 echo "goichi $(go list -m -f '{{.Version}}{{with .Replace}} => {{.Path}}{{end}}' github.com/goichi-dev/goichi)"
 
-probes="${PROBES:-release ipv6 mcphttp errors session upload fuzz}"
+probes="${PROBES:-release ipv6 mcphttp errors cors session upload fuzz}"
 exe=$(go env GOEXE)
 mkdir -p "$work/bin"
 if [[ " $probes " =~ \ (release|ipv6|mcphttp)\  ]]; then
@@ -79,8 +79,8 @@ for p in $probes; do
       echo "-- with Redis"
       go test -count=1 ./session || status=1
     fi
-  elif [ "$p" = upload ]; then
-    go test -count=1 ./upload || status=1
+  elif [ "$p" = cors ] || [ "$p" = upload ]; then
+    go test -count=1 "./$p" || status=1
   elif [ "$p" = errors ]; then
     go test -count=1 ./errorflow || status=1
   else

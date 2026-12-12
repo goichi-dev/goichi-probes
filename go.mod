@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/goccy/go-json v0.12.0
-	github.com/goichi-dev/goichi v0.17.0
+	github.com/goichi-dev/goichi v0.17.1-0.20261212050148-b76d580834a6
 	github.com/goichi-dev/goichi/session/redisstore v0.1.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/redis/go-redis/v9 v9.24.1
