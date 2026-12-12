@@ -33,7 +33,7 @@ func TestProxyIsTransparent(t *testing.T) {
 			w.WriteHeader(304)
 			return
 		case "/a/302":
-			http.Redirect(w, r, "/elsewhere?a=b", 302)
+			http.Redirect(w, r, "/elsewhere?a=b", http.StatusFound)
 			return
 		case "/a/500":
 			http.Error(w, "upstream failed", 500)
