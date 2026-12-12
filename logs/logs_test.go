@@ -107,7 +107,7 @@ func TestAClientCannotWriteLogLines(t *testing.T) {
 					t.Error("nothing was logged")
 				}
 				for _, line := range strings.Split(got, "\n") {
-					if !ours.MatchString(line) || strings.ContainsAny(line, "\r\x1b\u0085\u2028\xff") {
+					if !ours.MatchString(line) || strings.ContainsAny(line, "\r\x1b\u0085\u2028") || strings.Contains(line, "\xff") {
 						t.Errorf("a client wrote %q", line)
 					}
 				}
