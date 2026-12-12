@@ -18,18 +18,22 @@ if [ -n "$ref" ]; then
     *[!A-Za-z0-9._/-]*) echo "invalid GOICHI_REF: $ref"; exit 2 ;;
   esac
   go get "github.com/goichi-dev/goichi@$ref"
-  go get "github.com/goichi-dev/goichi/session/redisstore@$ref" 2>/dev/null ||
-    echo "session/redisstore has no $ref, keeping the pinned version"
+  for m in session/redisstore middleware/redislimit; do
+    go get "github.com/goichi-dev/goichi/$m@$ref" 2>/dev/null ||
+      echo "$m has no $ref, keeping the pinned version"
+  done
   go mod tidy
 fi
 if [ -n "$local_dir" ]; then
   go mod edit -replace "github.com/goichi-dev/goichi=$local_dir"
-  go mod edit -replace "github.com/goichi-dev/goichi/session/redisstore=$local_dir/session/redisstore"
+  for m in session/redisstore middleware/redislimit; do
+    go mod edit -replace "github.com/goichi-dev/goichi/$m=$local_dir/$m"
+  done
   go mod tidy
 fi
 echo "goichi $(go list -m -f '{{.Version}}{{with .Replace}} => {{.Path}}{{end}}' github.com/goichi-dev/goichi)"
 
-probes="${PROBES:-release ipv6 mcphttp errors panics shutdown http websocket proxy docs httpclient cors session upload fuzz}"
+probes="${PROBES:-release ipv6 mcphttp errors panics shutdown http websocket proxy docs httpclient ratelimit cors session upload fuzz}"
 exe=$(go env GOEXE)
 mkdir -p "$work/bin"
 if [[ " $probes " =~ \ (release|ipv6|mcphttp)\  ]]; then
@@ -79,7 +83,7 @@ for p in $probes; do
       echo "-- with Redis"
       go test -count=1 ./session || status=1
     fi
-  elif [ "$p" = panics ] || [ "$p" = shutdown ] || [ "$p" = docs ] || [ "$p" = httpclient ] || [ "$p" = cors ] || [ "$p" = upload ]; then
+  elif [ "$p" = panics ] || [ "$p" = shutdown ] || [ "$p" = docs ] || [ "$p" = httpclient ] || [ "$p" = ratelimit ] || [ "$p" = cors ] || [ "$p" = upload ]; then
     go test -count=1 "./$p" || status=1
   elif [ "$p" = http ]; then
     go test -count=1 ./httpbasics || status=1
