@@ -21,6 +21,7 @@ found the day after it is merged.
 | `ipv6` | every protocol server and the TCP proxy on `::1`; `IPHash` sends a client's WebSocket to the backend its HTTP requests reach |
 | `mcphttp` | MCP Streamable HTTP: Origin and DNS rebinding, cross-site form posts, methods, batches, sizes, nesting, proxied clients without auth, bad, expired and `alg: none` tokens, claims, tool timeouts and panics, through the official MCP Go SDK |
 | `errors` | what a client, `Logger`, `Prometheus` and middleware calling `Context.AnswerError` see when a handler or a middleware fails: handler errors, validation and bind errors, errors under `Timeout`, errors a middleware creates or wraps, a middleware that maps an error to its own response, and panics, with goichi's default error handler and an app's own; the error text never reaches the client, the `ErrorHandler` runs once, the requests in flight return to idle, `Context.JSON` replaces the body, values set under `Timeout` survive; an app's own validator is used by `Bind`, also under `Timeout`, and its error text stays from the client |
+| `panics` | each case in a process of its own: a panic in a handler under `Timeout`, in the callbacks of WebSocket, the TCP proxy, MCP and MQTT leaves the server running for the next client and stays out of the reply; a handler that outlives `Timeout` while it writes locals or its session |
 | `cors` | origins that only look like an allowed one, `null`, a missing origin, credentials off by default and refused with `*` or `null`, `Vary: Origin` on every answer |
 | `session` | server-side sessions: an ID the client made up is never adopted, login changes the ID, malformed cookies, logout, a request in flight cannot revive a session that logout or login ended, idle and absolute timeouts, cookie attributes, a failing store answers 500 without its error text, anonymous traffic stores nothing; with `REDIS_ADDR` set, all of it again on `session/redisstore` |
 | `upload` | `SaveUpload`: hostile file names, content that is not what its name and `Content-Type` say, sizes around the limit, nothing left on disk after a refusal, file mode |
@@ -34,7 +35,7 @@ Needs Go and Python 3. The checks use loopback ports 3000, 3120-3123, 3130,
 ```bash
 bash run.sh                        # against the goichi version in go.mod
 GOICHI_REF=master bash run.sh      # against goichi master, or any tag or commit
-PROBES=mcphttp bash run.sh         # one set (release, ipv6, mcphttp, errors, cors, session, upload, fuzz)
+PROBES=mcphttp bash run.sh         # one set (release, ipv6, mcphttp, errors, panics, cors, session, upload, fuzz)
 GOICHI_DIR=../goichi bash run.sh   # against a local goichi checkout, before pushing
 REDIS_ADDR=127.0.0.1:6379 PROBES=session bash run.sh   # the session set on Redis too; uses keys under probe:
 PROBES=fuzz FUZZTIME=2m bash run.sh                    # fuzz every target for 2 minutes
