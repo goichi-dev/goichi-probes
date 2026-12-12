@@ -22,8 +22,8 @@ github.com/go-viper/mapstructure/v2 v2.5.0 h1:vM5IJoUAy3d7zRSVtIwQgBj7BiWtMPfmPE
 github.com/go-viper/mapstructure/v2 v2.5.0/go.mod h1:oJDH3BJKyqBA2TXFhDsKDGDTlndYOZ6rGS0BRZIxGhM=
 github.com/goccy/go-json v0.12.0 h1:pD+oWouAiz4yruwXIt/iT+lOMeyhr1aTtxzaMP/RgVI=
 github.com/goccy/go-json v0.12.0/go.mod h1:3NdmfEkZlB7YI5UFw/qdFKq8XN1aiWR0YyRPWZNQltY=
-github.com/goichi-dev/goichi v0.18.1-0.20261212060822-40c73a494cd9 h1:EHNTm5PP6u8HKaKtJJXKCnWTOyP3GtMSlBT9gxnkAyQ=
-github.com/goichi-dev/goichi v0.18.1-0.20261212060822-40c73a494cd9/go.mod h1:be1ijYkOq64GU57k+ZUsjVDFkp/80+H/K0bK5dvec04=
+github.com/goichi-dev/goichi v0.18.1-0.20261212064358-184c8ce7aa85 h1:KVRjbhJYqie6sgN8fkkQyi1J2tDkcIY5tblOARJZ58w=
+github.com/goichi-dev/goichi v0.18.1-0.20261212064358-184c8ce7aa85/go.mod h1:be1ijYkOq64GU57k+ZUsjVDFkp/80+H/K0bK5dvec04=
 github.com/goichi-dev/goichi/session/redisstore v0.1.0 h1:GgW7r603VH/DXMA2u9n9+9rVzvVRhNc5bvGWawn+F6Q=
 github.com/goichi-dev/goichi/session/redisstore v0.1.0/go.mod h1:abkpQRt3LGU417muZATzl3ZMQGKv5kxn03QLjNdSPiQ=
 github.com/golang-jwt/jwt/v5 v5.4.0 h1:jJN4zDEjOuLrf58D7fEGYMrWDiGczMt+IavHmCc8lvM=
