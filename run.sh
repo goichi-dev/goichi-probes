@@ -26,7 +26,7 @@ if [ -n "$local_dir" ]; then
 fi
 echo "goichi $(go list -m -f '{{.Version}}{{with .Replace}} => {{.Path}}{{end}}' github.com/goichi-dev/goichi)"
 
-probes="${PROBES:-release ipv6 mcphttp errors fuzz}"
+probes="${PROBES:-release ipv6 mcphttp errors session upload fuzz}"
 exe=$(go env GOEXE)
 mkdir -p "$work/bin"
 if [[ " $probes " =~ \ (release|ipv6|mcphttp)\  ]]; then
@@ -70,6 +70,8 @@ for p in $probes; do
   echo "== $p"
   if [ "$p" = fuzz ]; then
     run_fuzz || status=1
+  elif [ "$p" = session ] || [ "$p" = upload ]; then
+    go test -count=1 "./$p" || status=1
   elif [ "$p" = errors ]; then
     go test -count=1 ./errorflow || status=1
   else

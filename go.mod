@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/goccy/go-json v0.12.0
-	github.com/goichi-dev/goichi v0.16.0
+	github.com/goichi-dev/goichi v0.16.1-0.20261212041329-9cb10b1d2b9c
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/valyala/fasthttp v1.82.0
 )
