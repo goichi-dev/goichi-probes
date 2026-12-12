@@ -165,6 +165,47 @@ func TestStartAgain(t *testing.T) {
 				}
 			}
 			t.Errorf("%s, started three times: %v %q", name, err, why[:min(len(why), 3)])
+			if _, race, ok := strings.Cut(string(out), "WARNING: DATA RACE"); ok {
+				t.Log(race)
+			}
+		}
+	}
+}
+
+func TestStopWithSilentClients(t *testing.T) {
+	captureLog(t)
+	for _, name := range protocolNames {
+		port := freePort(t)
+		h := newProtocol(t, name, on(port))
+		if err := h.Start(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, local(port))
+		var silent []net.Conn
+		for range 3 {
+			c, err := net.Dial("tcp", local(port))
+			if err != nil {
+				t.Fatal(err)
+			}
+			silent = append(silent, c)
+		}
+		time.Sleep(100 * time.Millisecond)
+		stopped := make(chan struct{})
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			_ = h.Stop(ctx)
+			close(stopped)
+		}()
+		time.Sleep(100 * time.Millisecond)
+		_, _ = io.WriteString(silent[0], "\x10\x0d\x00\x04MQTT\x04\x02\x00\x00\x00\x01s")
+		select {
+		case <-stopped:
+		case <-time.After(4 * time.Second):
+			t.Errorf("%s: clients that connected and say nothing hold up Stop long past its context", name)
+		}
+		for _, c := range silent {
+			_ = c.Close()
 		}
 	}
 }
