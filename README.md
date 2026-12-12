@@ -64,6 +64,8 @@ deleted.
 
 - Every night at 02:17 (UTC+7) the probes run against goichi `master`. A failure
   opens an issue labelled `probe-failure`, or comments on the open one.
+- The Go sets run a second time with the race detector, every night and on every
+  push and pull request.
 - Every night each fuzz target also runs for three minutes against goichi
   `master`, continuing from the corpus of the last run that passed, which is kept
   in the Actions cache. A failure opens or comments on the same issue. Run logs are

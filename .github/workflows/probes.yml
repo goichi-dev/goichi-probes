@@ -67,6 +67,37 @@ jobs:
           GOICHI_REF: ${{ github.event_name == 'schedule' && 'master' || inputs.ref }}
         run: bash run.sh
 
+  race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      redis:
+        image: redis:8.6.10-alpine@sha256:5624857f9a20b7d187dcf8d14b2aa7a5e4bf853ffb8658ceb83b6dfa74d6ab22
+        ports:
+          - 127.0.0.1:6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26'
+          check-latest: true
+
+      - name: probes with the race detector
+        env:
+          REDIS_ADDR: 127.0.0.1:6379
+          GOICHI_REF: ${{ github.event_name == 'schedule' && 'master' || inputs.ref }}
+          GOFLAGS: -race
+          PROBES: errors panics shutdown http websocket proxy logs docs httpclient ratelimit cors session upload options fuzz
+        run: bash run.sh
+
   fuzz:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -101,7 +132,7 @@ jobs:
         run: bash run.sh
 
   report:
-    needs: [probes, fuzz]
+    needs: [probes, race, fuzz]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:
@@ -113,9 +144,10 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           PROBES_RESULT: ${{ needs.probes.result }}
+          RACE_RESULT: ${{ needs.race.result }}
           FUZZ_RESULT: ${{ needs.fuzz.result }}
         run: |
-          summary="probes: $PROBES_RESULT, fuzzing: $FUZZ_RESULT"
+          summary="probes: $PROBES_RESULT, race detector: $RACE_RESULT, fuzzing: $FUZZ_RESULT"
           open=$(gh issue list -R "$REPO" --label probe-failure --state open --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
             gh issue comment "$open" -R "$REPO" --body "Failed again ($summary): $RUN_URL"
