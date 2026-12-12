@@ -78,7 +78,11 @@ func waitFor(t *testing.T, addr string) {
 func listen(t *testing.T, app *goichi.App) string {
 	t.Helper()
 	addr := local(freePort(t))
-	go func() { _ = app.Listen(addr) }()
+	go func() {
+		if err := app.Listen(addr); err != nil {
+			t.Errorf("Listen on %s: %v", addr, err)
+		}
+	}()
 	waitFor(t, addr)
 	t.Cleanup(func() { shutdown(app) })
 	return addr
