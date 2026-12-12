@@ -59,6 +59,20 @@ func TestRefusedUpgradeIsNoTunnel(t *testing.T) {
 	}
 }
 
+func TestRefusedUpgradeWithoutBody(t *testing.T) {
+	captureLog(t)
+	for _, status := range []int{204, 304} {
+		up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+		app := goichi.New(goichi.Config{})
+		app.ANY("/*", nil, proxy.New(proxy.Config{Target: up.URL, WebSocket: true, Timeout: 2 * time.Second}))
+		got := exchange(t, listen(t, app), "GET /x HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n", time.Second)
+		if !strings.HasPrefix(got, fmt.Sprintf("HTTP/1.1 %d ", status)) {
+			t.Errorf("an upgrade refused with %d is not passed on at once: %.60q", status, got)
+		}
+		up.Close()
+	}
+}
+
 func TestRetryReachesAnotherTarget(t *testing.T) {
 	captureLog(t)
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") }))
