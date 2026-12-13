@@ -459,3 +459,129 @@ func TestParallelClientsKeepTheirOwn(t *testing.T) {
 		t.Errorf("%d of 3840 answers held something of another client", n)
 	}
 }
+
+func TestQueryAndFormMeanTheSameToBoth(t *testing.T) {
+	addr := serve(t, goichi.Config{}, func(app *goichi.App) {
+		guard := func(next goichi.Handler) goichi.Handler {
+			return func(c *goichi.Context) error {
+				if c.Query("role") == "admin" || c.FormValue("role") == "admin" {
+					return c.Status(403).JSON(map[string]string{"error": "forbidden"})
+				}
+				return next(c)
+			}
+		}
+		app.ANY("/role", goichi.WrapHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Get("role") == "admin" || r.FormValue("role") == "admin" || r.PostFormValue("role") == "admin" {
+				io.WriteString(w, "ADMIN")
+				return
+			}
+			io.WriteString(w, "user")
+		})), guard)
+	})
+	pairs := []string{"role=admin", "role=user&role=admin", "role=user;role=admin", "role=user%3Brole=admin",
+		"%72ole=admin", "role=%61dmin", "role=a%zz&role=admin", "role=%zz&role=admin", "role=%&role=admin",
+		"role=%2&role=admin", "x=%zz;role=admin", "role&role=admin", "=x&role=admin", "role=user&&role=admin"}
+	for _, q := range pairs {
+		if _, _, body := get(t, addr, "/role?"+q); body == "ADMIN" {
+			t.Errorf("query %s: the handler read admin, the middleware did not", q)
+		}
+		req := fmt.Sprintf("POST /role HTTP/1.1\r\nHost: x\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", len(q), q)
+		if _, _, body := raw(t, addr, req); body == "ADMIN" {
+			t.Errorf("form %s: the handler read admin, the middleware did not", q)
+		}
+	}
+}
+
+func TestHandlerHeadersCannotBeSplit(t *testing.T) {
+	addr := serve(t, goichi.Config{}, func(app *goichi.App) {
+		app.GET("/split", goichi.WrapHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			v := r.URL.Query().Get("v")
+			w.Header()["X-Echo"] = []string{v}
+			if k := r.URL.Query().Get("k"); k != "" {
+				w.Header()[k] = []string{"x"}
+			}
+			http.SetCookie(w, &http.Cookie{Name: "c", Value: v})
+			io.WriteString(w, "ok")
+		})))
+	})
+	for _, q := range []string{"v=a%0d%0aSet-Cookie:%20evil=1", "v=a%0aX-Injected:%201", "v=a%0dX-Injected:%201",
+		"v=x&k=X-Bad%0d%0aX-Injected:%201", "v=x&k=X-Bad:%20y", "v=a%00b"} {
+		_, head, _ := get(t, addr, "/split?"+q)
+		for _, line := range strings.Split(head, "\r\n") {
+			if strings.HasPrefix(line, "Set-Cookie: evil") || strings.HasPrefix(line, "X-Injected") || strings.ContainsAny(line, "\r\n") {
+				t.Errorf("%s: the handler split the answer: %q", q, line)
+			}
+		}
+	}
+}
+
+func TestHijackedConnectionsCountAndStop(t *testing.T) {
+	var app *goichi.App
+	addr := func() string {
+		a := goichi.New(goichi.Config{Server: goichi.ServerConfig{MaxConnsPerIP: 3}})
+		app = a
+		a.GET("/ws", goichi.WrapHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			c, err := websocket.Accept(w, r, nil)
+			if err != nil {
+				return
+			}
+			defer c.CloseNow()
+			stop := context.AfterFunc(r.Context(), func() { _ = c.CloseNow() })
+			defer stop()
+			for {
+				if _, _, err := c.Read(r.Context()); err != nil {
+					return
+				}
+			}
+		})))
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		addr := ln.Addr().String()
+		_ = ln.Close()
+		go func() { _ = a.Listen(addr) }()
+		for range 200 {
+			if c, err := net.Dial("tcp", addr); err == nil {
+				_ = c.Close()
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		return addr
+	}()
+	var conns []*websocket.Conn
+	for range 3 {
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		c, _, err := websocket.Dial(ctx, "ws://"+addr+"/ws", nil)
+		cancel()
+		if err != nil {
+			t.Fatalf("WebSocket under the limit: %v", err)
+		}
+		conns = append(conns, c)
+	}
+	if status, _, _ := get(t, addr, "/ws"); strings.Contains(status, " 200 ") || strings.Contains(status, " 101 ") {
+		t.Errorf("a fourth connection from one address with MaxConnsPerIP 3: %s", status)
+	}
+	closed := make(chan struct{}, len(conns))
+	for _, c := range conns {
+		go func() {
+			_, _, _ = c.Read(context.Background())
+			closed <- struct{}{}
+		}()
+	}
+	for range 3 {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_ = app.Shutdown(ctx)
+		cancel()
+		time.Sleep(200 * time.Millisecond)
+	}
+	for range conns {
+		select {
+		case <-closed:
+		case <-time.After(5 * time.Second):
+			t.Fatal("a WebSocket served by WrapHTTP outlived Shutdown")
+		}
+	}
+	time.Sleep(500 * time.Millisecond)
+}
