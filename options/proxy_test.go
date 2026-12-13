@@ -315,3 +315,36 @@ func TestHTTP2FloodOnTheSharedPort(t *testing.T) {
 		t.Errorf("the shared port took %d MB from one client before knowing its protocol", total>>20)
 	}
 }
+
+func TestProxyIdleTimeout(t *testing.T) {
+	captureLog(t)
+	var conns atomic.Int32
+	up := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		_, _ = w.Write(b)
+	}))
+	up.Config.ConnState = func(_ net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			conns.Add(1)
+		}
+	}
+	up.Start()
+	defer up.Close()
+	for _, c := range []struct {
+		idle time.Duration
+		want int32
+	}{{0, 1}, {200 * time.Millisecond, 3}} {
+		conns.Store(0)
+		app := goichi.New(goichi.Config{})
+		app.ANY("/*", nil, proxy.New(proxy.Config{Target: up.URL, IdleTimeout: c.idle}))
+		for i := range 3 {
+			if a := request(app, "POST", "/x", "abc"); a.code != 200 || a.body != "abc" {
+				t.Fatalf("IdleTimeout %v, POST %d: %d %s", c.idle, i, a.code, a.body)
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+		if n := conns.Load(); n != c.want {
+			t.Errorf("IdleTimeout %v: POSTs 500ms apart opened %d connections, want %d", c.idle, n, c.want)
+		}
+	}
+}
