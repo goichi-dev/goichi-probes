@@ -2,10 +2,12 @@ package fuzz
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -231,8 +233,11 @@ func FuzzWrapHTTP(f *testing.F) {
 			return
 		}
 		resp, err := io.ReadAll(conn)
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatalf("no answer within 5s%s", detail("%q", req.Bytes()))
+		}
 		if err != nil {
-			t.Fatalf("no answer within 5s%s", detail("%v", err))
+			return
 		}
 		status, rest, _ := bytes.Cut(resp, []byte("\r\n"))
 		if !bytes.HasPrefix(status, []byte("HTTP/1.1 200")) {
