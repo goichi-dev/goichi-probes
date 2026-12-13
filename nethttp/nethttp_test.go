@@ -747,3 +747,83 @@ func TestHijackedReadsAndClosesAtOnce(t *testing.T) {
 		t.Errorf("%d WebSocket answers carried another connection's bytes", n)
 	}
 }
+
+func TestPanicAfterHijack(t *testing.T) {
+	var panicked atomic.Int32
+	addr := serve(t, goichi.Config{}, func(app *goichi.App) {
+		app.GET("/closes/:id", goichi.WrapHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			c, err := websocket.Accept(w, r, nil)
+			if err != nil {
+				return
+			}
+			defer c.CloseNow()
+			_, _, _ = c.Read(context.Background())
+			panicked.Add(1)
+			panic("after hijack " + r.PathValue("id"))
+		})))
+		app.GET("/leaves", goichi.WrapHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			conn, _, err := http.NewResponseController(w).Hijack()
+			if err != nil {
+				return
+			}
+			_, _ = io.WriteString(conn, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi")
+			panicked.Add(1)
+			panic("left open")
+		})))
+		app.GET("/ok/:id", goichi.WrapHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, r.PathValue("id"))
+		})))
+	})
+	time.Sleep(100 * time.Millisecond)
+	out := new(syncBuffer)
+	log.SetOutput(out)
+	defer log.SetOutput(os.Stderr)
+
+	var wg sync.WaitGroup
+	var wrong atomic.Int32
+	for g := range 16 {
+		wg.Go(func() {
+			for i := range 20 {
+				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+				if c, _, err := websocket.Dial(ctx, fmt.Sprintf("ws://%s/closes/%d-%d", addr, g, i), nil); err == nil {
+					_ = c.Write(ctx, websocket.MessageText, []byte("x"))
+					_, _, _ = c.Read(ctx)
+					_ = c.CloseNow()
+				}
+				cancel()
+			}
+		})
+		wg.Go(func() {
+			for i := range 40 {
+				id := fmt.Sprintf("%d-%d", g, i)
+				if status, _, body := get(t, addr, "/ok/"+id); body != id && wrong.Add(1) == 1 {
+					t.Logf("/ok/%s answered %s %q", id, status, body)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if n := wrong.Load(); n > 0 {
+		t.Errorf("%d answers were wrong while hijacked handlers panicked", n)
+	}
+
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
+	_, _ = io.WriteString(conn, "GET /leaves HTTP/1.1\r\nHost: x\r\n\r\n")
+	b, err := io.ReadAll(conn)
+	if err != nil {
+		t.Errorf("a connection whose handler panicked after the hijack stayed open: %v", err)
+	}
+	if !strings.HasSuffix(string(b), "hi") {
+		t.Errorf("hijacked answer %q", b)
+	}
+	time.Sleep(100 * time.Millisecond)
+	got := out.take()
+	if n := strings.Count(got, "[PANIC]"); n != int(panicked.Load()) || !strings.Contains(got, "left open") {
+		t.Errorf("%d panics after a hijack, %d logged", panicked.Load(), n)
+	}
+}
