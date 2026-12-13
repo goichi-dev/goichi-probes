@@ -585,3 +585,165 @@ func TestHijackedConnectionsCountAndStop(t *testing.T) {
 	}
 	time.Sleep(500 * time.Millisecond)
 }
+
+func TestMultipartMeansTheSameToBoth(t *testing.T) {
+	addr := serve(t, goichi.Config{}, func(app *goichi.App) {
+		guard := func(next goichi.Handler) goichi.Handler {
+			return func(c *goichi.Context) error {
+				if c.FormValue("role") == "admin" {
+					return c.Status(403).JSON(map[string]string{"error": "forbidden"})
+				}
+				return next(c)
+			}
+		}
+		app.POST("/role", goichi.WrapHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.FormValue("role") == "admin" || r.PostFormValue("role") == "admin" {
+				io.WriteString(w, "ADMIN")
+				return
+			}
+			io.WriteString(w, "user")
+		})), guard)
+		app.POST("/upload", goichi.WrapHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			f, h, err := r.FormFile("file")
+			if err != nil {
+				http.Error(w, "no file", 400)
+				return
+			}
+			defer f.Close()
+			b, _ := io.ReadAll(f)
+			fmt.Fprintf(w, "%s:%s:%s", h.Filename, b, r.FormValue("note"))
+		})))
+	})
+	part := func(boundary string) string {
+		return "--" + boundary + "\r\nContent-Disposition: form-data; name=\"role\"\r\n\r\nadmin\r\n--" + boundary + "--\r\n"
+	}
+	for _, c := range []struct{ ct, boundary string }{
+		{"multipart/form-data; boundary=AAA", "AAA"},
+		{"multipart/form-data\t;boundary=AAA", "AAA"},
+		{"multipart/form-data; boundary=AAA\u00a0", "AAA"},
+		{"multipart/form-data; boundary=AAA; boundary=BBB", "BBB"},
+		{"multipart/form-data; boundary=AAA; boundary=BBB", "AAA"},
+		{"multipart/form-data; boundary*=AAA", "AAA"},
+		{"multipart/form-data; foo=\"a;boundary=BBB\"; boundary=AAA", "BBB"},
+		{"multipart/form-data; foo=\"a;boundary=BBB\"; boundary=AAA", "AAA"},
+		{"multipart/form-data;\u3000boundary=AAA", "AAA"},
+		{"multipart/form-data; boundary=\"AAA\"", "AAA"},
+		{"Multipart/Form-Data; BOUNDARY=AAA", "AAA"},
+		{"multipart/mixed; boundary=AAA", "AAA"},
+	} {
+		body := part(c.boundary)
+		req := fmt.Sprintf("POST /role HTTP/1.1\r\nHost: x\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", c.ct, len(body), body)
+		if _, _, got := raw(t, addr, req); got == "ADMIN" {
+			t.Errorf("%q with boundary %s: the handler read admin, the middleware did not", c.ct, c.boundary)
+		}
+	}
+	body := "--XY\r\nContent-Disposition: form-data; name=\"note\"\r\n\r\nhi\r\n--XY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.txt\"\r\nContent-Type: text/plain\r\n\r\nhello\r\n--XY--\r\n"
+	req := fmt.Sprintf("POST /upload HTTP/1.1\r\nHost: x\r\nContent-Type: multipart/form-data; boundary=XY\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", len(body), body)
+	if _, _, got := raw(t, addr, req); got != "a.txt:hello:hi" {
+		t.Errorf("an upload through WrapHTTP: %q", got)
+	}
+}
+
+func TestFirstMessageSentWithTheHandshake(t *testing.T) {
+	addr := serve(t, goichi.Config{}, func(app *goichi.App) {
+		app.GET("/ws", goichi.WrapHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			c, err := websocket.Accept(w, r, nil)
+			if err != nil {
+				return
+			}
+			defer c.CloseNow()
+			for {
+				kind, b, err := c.Read(r.Context())
+				if err != nil {
+					return
+				}
+				_ = c.Write(r.Context(), kind, append([]byte("echo:"), b...))
+			}
+		})))
+	})
+	frame := func(msg string) []byte {
+		key := []byte{1, 2, 3, 4}
+		b := []byte{0x81, 0x80 | byte(len(msg))}
+		b = append(b, key...)
+		for i := range len(msg) {
+			b = append(b, msg[i]^key[i%4])
+		}
+		return b
+	}
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	hs := "GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+	_, _ = conn.Write(append(append([]byte(hs), frame("one")...), frame("two")...))
+	br := bufio.NewReader(conn)
+	if status, _ := br.ReadString('\n'); !strings.Contains(status, " 101 ") {
+		t.Fatalf("handshake: %q", status)
+	}
+	for {
+		l, err := br.ReadString('\n')
+		if err != nil || l == "\r\n" {
+			break
+		}
+	}
+	for _, want := range []string{"echo:one", "echo:two"} {
+		head := make([]byte, 2)
+		if _, err := io.ReadFull(br, head); err != nil {
+			t.Fatalf("a message sent with the handshake was lost: %v", err)
+		}
+		p := make([]byte, head[1]&0x7f)
+		_, _ = io.ReadFull(br, p)
+		if string(p) != want {
+			t.Errorf("got %q, want %q", p, want)
+		}
+	}
+}
+
+func TestHijackedReadsAndClosesAtOnce(t *testing.T) {
+	addr := serve(t, goichi.Config{}, func(app *goichi.App) {
+		app.GET("/ws/:id", goichi.WrapHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			c, err := websocket.Accept(w, r, nil)
+			if err != nil {
+				return
+			}
+			go func() {
+				time.Sleep(time.Duration(len(r.PathValue("id"))%7) * time.Millisecond)
+				_ = c.CloseNow()
+			}()
+			for {
+				kind, b, err := c.Read(context.Background())
+				if err != nil {
+					return
+				}
+				_ = c.Write(context.Background(), kind, b)
+			}
+		})))
+	})
+	var wg sync.WaitGroup
+	var wrong atomic.Int32
+	for g := range 32 {
+		wg.Go(func() {
+			for i := range 20 {
+				id := strings.Repeat("x", g+i)
+				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+				c, _, err := websocket.Dial(ctx, "ws://"+addr+"/ws/"+id, nil)
+				if err == nil {
+					msg := fmt.Sprintf("%d-%d", g, i)
+					if c.Write(ctx, websocket.MessageText, []byte(msg)) == nil {
+						if _, b, err := c.Read(ctx); err == nil && string(b) != msg {
+							wrong.Add(1)
+						}
+					}
+					_ = c.CloseNow()
+				}
+				cancel()
+			}
+		})
+	}
+	wg.Wait()
+	if n := wrong.Load(); n > 0 {
+		t.Errorf("%d WebSocket answers carried another connection's bytes", n)
+	}
+}
