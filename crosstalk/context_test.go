@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -249,5 +250,112 @@ func TestContextOutlivesTheRouterWhereItMust(t *testing.T) {
 	_ = app.Shutdown(ctx)
 	if !sawDone.Load() || time.Since(begin) > 2*time.Second {
 		t.Errorf("a handler waiting on its context did not see the server shut down (%v)", time.Since(begin))
+	}
+}
+
+func TestWatchedContextsOfLongAnswersAreFreed(t *testing.T) {
+	app := goichi.New(goichi.Config{})
+	app.GET("/stream/:who", func(c *goichi.Context) error {
+		_ = c.Context().Done()
+		c.RequestCtx.SetBodyStreamWriter(func(w *bufio.Writer) { _, _ = w.WriteString("x") })
+		return nil
+	}, userValue)
+	app.GET("/hijack/:who", goichi.WrapHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.Context().Done()
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			return
+		}
+		_, _ = io.WriteString(conn, "HTTP/1.1 200 OK\r\nContent-Length: 1\r\nConnection: close\r\n\r\nx")
+		_ = conn.Close()
+	})), userValue)
+	addr := listen(t, app)
+
+	client := &http.Client{Timeout: 5 * time.Second}
+	get := func(route string, n int) {
+		for i := range n {
+			res, err := client.Get(fmt.Sprintf("http://%s/%s/u%d", addr, route, i))
+			if err != nil {
+				t.Fatalf("%s: %v", route, err)
+			}
+			_, _ = io.Copy(io.Discard, res.Body)
+			_ = res.Body.Close()
+		}
+	}
+	live := func() uint64 {
+		var m runtime.MemStats
+		for range 3 {
+			runtime.GC()
+		}
+		time.Sleep(100 * time.Millisecond)
+		runtime.GC()
+		runtime.ReadMemStats(&m)
+		return m.HeapAlloc
+	}
+
+	get("stream", 2000)
+	get("hijack", 500)
+	before := live()
+	const streams, hijacks = 30000, 5000
+	get("stream", streams)
+	get("hijack", hijacks)
+	after := live()
+	grown := int64(after) - int64(before)
+	if per := grown / (streams + hijacks); per > 60 {
+		t.Errorf("the heap kept %d bytes per streamed or hijacked request whose context was watched (%d KiB for %d requests): their contexts are not freed after the answer", per, grown/1024, streams+hijacks)
+	}
+}
+
+func TestShutdownEndsTheContextsOfLongAnswers(t *testing.T) {
+	var ended atomic.Int32
+	hold := func(early bool) goichi.Handler {
+		return func(c *goichi.Context) error {
+			ctx := c.Context()
+			if early {
+				_ = ctx.Done()
+			}
+			c.RequestCtx.SetBodyStreamWriter(func(w *bufio.Writer) {
+				_, _ = w.WriteString("a")
+				_ = w.Flush()
+				select {
+				case <-ctx.Done():
+					if ctx.Err() != nil {
+						ended.Add(1)
+					}
+				case <-time.After(5 * time.Second):
+				}
+			})
+			return nil
+		}
+	}
+	app := goichi.New(goichi.Config{})
+	app.GET("/early", hold(true))
+	app.GET("/late", hold(false))
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	_ = ln.Close()
+	go func() { _ = app.Listen(addr) }()
+	await(t, addr)
+
+	for _, route := range []string{"/early", "/late", "/early", "/late"} {
+		res, err := http.Get("http://" + addr + route)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := make([]byte, 1)
+		if _, err := io.ReadFull(res.Body, b); err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+	}
+	start := time.Now()
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	_ = app.Shutdown(ctx)
+	if took := time.Since(start); took > 2*time.Second || ended.Load() != 4 {
+		t.Errorf("Shutdown took %v and ended %d of 4 contexts of answers still streaming: their contexts must end when the server shuts down", took.Round(time.Millisecond), ended.Load())
 	}
 }
