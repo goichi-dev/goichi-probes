@@ -17,6 +17,11 @@ if [ -n "$ref" ]; then
   case "$ref" in
     *[!A-Za-z0-9._/-]*) echo "invalid GOICHI_REF: $ref"; exit 2 ;;
   esac
+  sha=$(git ls-remote https://github.com/goichi-dev/goichi "refs/heads/$ref" | cut -f1)
+  if [ -n "$sha" ]; then
+    echo "goichi $ref = $sha"
+    ref=$sha
+  fi
   go get "github.com/goichi-dev/goichi@$ref"
   for m in session/redisstore middleware/redislimit; do
     go get "github.com/goichi-dev/goichi/$m@$ref" 2>/dev/null ||
