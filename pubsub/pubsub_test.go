@@ -436,3 +436,14 @@ func TestRedisReconnectsAfterTheConnectionDrops(t *testing.T) {
 		}
 	}
 }
+
+func TestRedisRingIsRefused(t *testing.T) {
+	ring := redis.NewRing(&redis.RingOptions{Addrs: map[string]string{"a": "127.0.0.1:1", "b": "127.0.0.1:2"}})
+	defer ring.Close()
+	defer func() {
+		if recover() == nil {
+			t.Fatal("redisbroker.New accepted a *redis.Ring, which sends PUBLISH to a random shard")
+		}
+	}()
+	redisbroker.New(ring)
+}
