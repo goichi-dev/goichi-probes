@@ -299,12 +299,18 @@ func TestABrokerThatFailsOrPanicsLeavesTheHubWorking(t *testing.T) {
 	}
 
 	t.Run("OnError closes the hub", func(t *testing.T) {
-		done := make(chan struct{})
+		ready, done := make(chan struct{}), make(chan struct{})
+		var once sync.Once
 		var h *pubsub.Hub
 		h = pubsub.New(pubsub.Config{
-			Broker:  &fakeBroker{run: func(context.Context) error { return errors.New("down") }},
-			OnError: func(error) { h.Close(); close(done) },
+			Broker: &fakeBroker{run: func(context.Context) error { return errors.New("down") }},
+			OnError: func(error) {
+				<-ready
+				h.Close()
+				once.Do(func() { close(done) })
+			},
 		})
+		close(ready)
 		select {
 		case <-done:
 		case <-time.After(3 * time.Second):
