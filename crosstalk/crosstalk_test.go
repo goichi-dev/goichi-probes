@@ -36,6 +36,11 @@ const (
 	rounds  = 80
 )
 
+// dials caps the connections being opened at once. On Windows, thousands of
+// sockets opened and closed together block in WSASocket and closesocket, one
+// thread each, until the runtime stops at 10000 threads.
+var dials = make(chan struct{}, 64)
+
 type note struct {
 	Who string `json:"who" validate:"required"`
 }
@@ -184,8 +189,15 @@ func await(t *testing.T, addr string) {
 // arrive at once.
 func transport() *http.Transport {
 	return &http.Transport{MaxIdleConnsPerHost: clients, DialContext: func(ctx context.Context, network, addr string) (c net.Conn, err error) {
-		for range 100 {
-			if c, err = new(net.Dialer).DialContext(ctx, network, addr); err == nil {
+		for range 250 {
+			select {
+			case dials <- struct{}{}:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+			c, err = new(net.Dialer).DialContext(ctx, network, addr)
+			<-dials
+			if err == nil {
 				return c, nil
 			}
 			time.Sleep(20 * time.Millisecond)
