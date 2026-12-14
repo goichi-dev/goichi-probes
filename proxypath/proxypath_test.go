@@ -158,3 +158,71 @@ func TestDeadUpstreamIsNotNamed(t *testing.T) {
 		}
 	}
 }
+
+func TestMultipartBodiesReachTheUpstream(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
+			fmt.Fprintf(w, "no form: %v", err)
+			return
+		}
+		file := ""
+		if f, h, err := r.FormFile("file"); err == nil {
+			b, _ := io.ReadAll(f)
+			f.Close()
+			file = h.Filename + ":" + string(b)
+		}
+		fmt.Fprintf(w, "%q|%s", r.FormValue("note"), file)
+	})}
+	go func() { _ = up.Serve(ln) }()
+	t.Cleanup(func() { _ = up.Close() })
+	gl, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := gl.Addr().String()
+	_ = gl.Close()
+	app := goichi.New(goichi.Config{})
+	app.POST("/api/*", func(c *goichi.Context) error { return nil }, proxy.New(proxy.Config{Target: "http://" + ln.Addr().String(), Timeout: 2 * time.Second}))
+	go func() { _ = app.Listen(addr) }()
+	for range 200 {
+		if c, err := net.Dial("tcp", addr); err == nil {
+			_ = c.Close()
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	note := func(v string) string {
+		return "--XY\r\nContent-Disposition: form-data; name=\"note\"\r\n\r\n" + v + "\r\n"
+	}
+	file := func(v string) string {
+		return "--XY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.txt\"\r\nContent-Type: text/plain\r\n\r\n" + v + "\r\n"
+	}
+	for _, c := range []struct{ name, body, want string }{
+		{"a plain form", note("hi") + file("hello") + "--XY--\r\n", `"hi"|a.txt:hello`},
+		{"a value holding the boundary", note("x\n--XY") + file("hello") + "--XY--\r\n", `"x\n--XY"|a.txt:hello`},
+		{"a value starting with the boundary", note("--XY0") + "--XY--\r\n", `"--XY0"|`},
+		{"a file holding the boundary", note("hi") + file("a\n--XY b") + "--XY--\r\n", "\"hi\"|a.txt:a\n--XY b"},
+	} {
+		conn, err := net.Dial("tcp", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+		fmt.Fprintf(conn, "POST /api/x HTTP/1.1\r\nHost: x\r\nContent-Type: multipart/form-data; boundary=XY\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", len(c.body), c.body)
+		resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			conn.Close()
+			continue
+		}
+		got, _ := io.ReadAll(resp.Body)
+		conn.Close()
+		if string(got) != c.want {
+			t.Errorf("%s: the upstream read %q, want %q", c.name, got, c.want)
+		}
+	}
+}
