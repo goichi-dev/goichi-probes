@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"os"
 	"slices"
 	"strings"
@@ -411,8 +412,10 @@ func TestRedisCarriesMessagesBetweenInstances(t *testing.T) {
 func TestRedisReconnectsAfterTheConnectionDrops(t *testing.T) {
 	rdb := redisClient(t)
 	prefix := "probe:" + rand.Text() + ":"
-	a := pubsub.New(pubsub.Config{Broker: redisbroker.New(redisClient(t), redisbroker.WithPrefix(prefix))})
-	b := pubsub.New(pubsub.Config{Broker: redisbroker.New(redisClient(t), redisbroker.WithPrefix(prefix))})
+	var reported atomic.Int64
+	onError := func(error) { reported.Add(1) }
+	a := pubsub.New(pubsub.Config{Broker: redisbroker.New(redisClient(t), redisbroker.WithPrefix(prefix)), OnError: onError})
+	b := pubsub.New(pubsub.Config{Broker: redisbroker.New(redisClient(t), redisbroker.WithPrefix(prefix)), OnError: onError})
 	defer a.Close()
 	defer b.Close()
 	sb, _ := b.Subscribe("t")
@@ -420,6 +423,11 @@ func TestRedisReconnectsAfterTheConnectionDrops(t *testing.T) {
 	if err := rdb.ClientKillByFilter(context.Background(), "TYPE", "pubsub").Err(); err != nil {
 		t.Fatal(err)
 	}
+	defer func() {
+		if !t.Failed() && reported.Load() == 0 {
+			t.Error("the dropped connection was never reported to OnError")
+		}
+	}()
 	deadline := time.Now().Add(15 * time.Second)
 	for {
 		a.Publish(context.Background(), "t", []byte("after"))
@@ -446,4 +454,82 @@ func TestRedisRingIsRefused(t *testing.T) {
 		}
 	}()
 	redisbroker.New(ring)
+}
+
+type freezer struct {
+	ln     net.Listener
+	frozen atomic.Bool
+}
+
+func newFreezer(t *testing.T, target string) *freezer {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &freezer{ln: ln}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				up, err := net.Dial("tcp", target)
+				if err != nil {
+					c.Close()
+					return
+				}
+				pipe := func(dst, src net.Conn) {
+					buf := make([]byte, 32<<10)
+					for {
+						n, err := src.Read(buf)
+						if err != nil {
+							dst.Close()
+							return
+						}
+						for f.frozen.Load() {
+							time.Sleep(50 * time.Millisecond)
+						}
+						if _, err := dst.Write(buf[:n]); err != nil {
+							src.Close()
+							return
+						}
+					}
+				}
+				go pipe(up, c)
+				pipe(c, up)
+			}()
+		}
+	}()
+	return f
+}
+
+func TestASilentRedisIsReportedAndLeft(t *testing.T) {
+	rdb := redisClient(t)
+	f := newFreezer(t, rdb.Options().Addr)
+	quiet := redis.NewClient(&redis.Options{Addr: f.ln.Addr().String(), MaxRetries: -1})
+	defer quiet.Close()
+	errs := make(chan error, 16)
+	h := pubsub.New(pubsub.Config{Broker: redisbroker.New(quiet), OnError: func(err error) { errs <- err }})
+	defer h.Close()
+	time.Sleep(12 * time.Second)
+	select {
+	case err := <-errs:
+		t.Fatalf("an idle, healthy connection was reported: %v", err)
+	default:
+	}
+	f.frozen.Store(true)
+	select {
+	case err := <-errs:
+		t.Logf("reported after the freeze: %v", err)
+	case <-time.After(20 * time.Second):
+		t.Fatal("a Redis that stopped answering was not reported within 20 s")
+	}
+	f.frozen.Store(false)
+	start := time.Now()
+	h.Close()
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("Close took %v", d)
+	}
 }
