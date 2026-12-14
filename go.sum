@@ -27,8 +27,8 @@ github.com/go-viper/mapstructure/v2 v2.5.0 h1:vM5IJoUAy3d7zRSVtIwQgBj7BiWtMPfmPE
 github.com/go-viper/mapstructure/v2 v2.5.0/go.mod h1:oJDH3BJKyqBA2TXFhDsKDGDTlndYOZ6rGS0BRZIxGhM=
 github.com/goccy/go-json v0.12.0 h1:pD+oWouAiz4yruwXIt/iT+lOMeyhr1aTtxzaMP/RgVI=
 github.com/goccy/go-json v0.12.0/go.mod h1:3NdmfEkZlB7YI5UFw/qdFKq8XN1aiWR0YyRPWZNQltY=
-github.com/goichi-dev/goichi v0.21.1-0.20261214070949-34a812b05621 h1:1ZySatXeNKS1ElqbQkHLU3Ma6/i3VXe024ncCEunvEo=
-github.com/goichi-dev/goichi v0.21.1-0.20261214070949-34a812b05621/go.mod h1:P7SD6cXid1yuBf8LWPkseB77WZyM+82JT1oE9F9MdNg=
+github.com/goichi-dev/goichi v0.21.1-0.20261214072001-18013736a216 h1:KtTiYdHpFFPc/y8/eAj2cpaYZKbhvAeMSBHsT20YKe4=
+github.com/goichi-dev/goichi v0.21.1-0.20261214072001-18013736a216/go.mod h1:P7SD6cXid1yuBf8LWPkseB77WZyM+82JT1oE9F9MdNg=
 github.com/goichi-dev/goichi/middleware/rediscache v0.0.0-20261214070949-34a812b05621 h1:S9NKc8Cfp9f12A1sZWzPOKjkUk29rJewX/BVycwTGYU=
 github.com/goichi-dev/goichi/middleware/rediscache v0.0.0-20261214070949-34a812b05621/go.mod h1:bedibEt1lFKEq1+JEk/yrEhPxOoNnC5B20lHjGO+isM=
 github.com/goichi-dev/goichi/middleware/redisidempotency v0.0.0-20261214070949-34a812b05621 h1:xb0WRPyDyuHkTp3vURMVCU9M5lgsiL66yTnFjzBB5Xw=
