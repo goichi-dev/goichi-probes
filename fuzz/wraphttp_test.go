@@ -190,6 +190,8 @@ func FuzzWrapHTTP(f *testing.F) {
 	f.Add(uint8(1), "", "10/x", "q", []byte{}, "", "")
 	f.Add(uint8(2), form, "11/x", "", []byte("a=1"), "user\nadmin", "role=user\nrole=admin")
 	f.Add(uint8(2), form, "12/x", "", []byte("a=1"), "", "a=1\nrole=\xfc\nrole=admin")
+	f.Add(uint8(1), "multipArt/form-dAtA;BoundArY=XyZ", "13/x", "", []byte("--XyZ\nContent-Disposition:form-dAtA;nAme=\"role\"\n\n--XyZ0\n--XyZ--"), "", "")
+	f.Add(uint8(1), multi, "14/x", "", []byte("--XyZ\r\nContent-Disposition: form-data; name=\"role\"\r\n\r\nx\n--XyZ\r\n--XyZ\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a\"\r\n\r\na\n--XyZ b\r\n--XyZ--\r\n"), "", "")
 	f.Fuzz(func(t *testing.T, sel uint8, ct, path, query string, body []byte, header, cookie string) {
 		if strings.ContainsAny(path+query, " \r\n\t#") || !lineSafe(ct) || strings.Contains(header+cookie, "\r") {
 			return

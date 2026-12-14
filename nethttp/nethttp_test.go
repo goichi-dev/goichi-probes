@@ -5,6 +5,8 @@ package nethttp
 
 import (
 	"bufio"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
@@ -16,6 +18,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -825,5 +828,81 @@ func TestPanicAfterHijack(t *testing.T) {
 	got := out.take()
 	if n := strings.Count(got, "[PANIC]"); n != int(panicked.Load()) || !strings.Contains(got, "left open") {
 		t.Errorf("%d panics after a hijack, %d logged", panicked.Load(), n)
+	}
+}
+
+func TestMultipartBodiesTheHandlerCanRead(t *testing.T) {
+	addr := serve(t, goichi.Config{}, func(app *goichi.App) {
+		seen := func(next goichi.Handler) goichi.Handler {
+			return func(c *goichi.Context) error {
+				c.SetHeader("X-Goichi", strconv.Quote(c.FormValue("note")))
+				return next(c)
+			}
+		}
+		app.POST("/form", goichi.WrapHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			b, _ := io.ReadAll(r.Body)
+			if int64(len(b)) != r.ContentLength || r.Header.Get("Content-Length") != strconv.Itoa(len(b)) {
+				fmt.Fprintf(w, "Content-Length %d (%s), body %d bytes", r.ContentLength, r.Header.Get("Content-Length"), len(b))
+				return
+			}
+			if ce := r.Header.Get("Content-Encoding"); ce != "" && !bytes.HasPrefix(b, []byte{0x1f, 0x8b}) {
+				fmt.Fprintf(w, "Content-Encoding %s on a plain body", ce)
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(b))
+			if err := r.ParseMultipartForm(1 << 20); err != nil {
+				fmt.Fprintf(w, "%s|%q", strconv.Quote(""), b)
+				return
+			}
+			file := ""
+			if f, h, err := r.FormFile("file"); err == nil {
+				c, _ := io.ReadAll(f)
+				f.Close()
+				file = h.Filename + ":" + string(c)
+			}
+			fmt.Fprintf(w, "%s|%s", strconv.Quote(r.FormValue("note")), file)
+		})), seen)
+	})
+	note := func(b, v string) string {
+		return "--" + b + "\r\nContent-Disposition: form-data; name=\"note\"\r\n\r\n" + v + "\r\n"
+	}
+	file := func(b, v string) string {
+		return "--" + b + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.txt\"\r\nContent-Type: text/plain\r\n\r\n" + v + "\r\n"
+	}
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	_, _ = io.WriteString(zw, note("XY", "zipped")+"--XY--\r\n")
+	_ = zw.Close()
+	for _, c := range []struct {
+		name, encoding, body, note, file string
+	}{
+		{"a value holding the boundary", "", note("XY", "x\n--XY") + file("XY", "hello") + "--XY--\r\n", "x\n--XY", "a.txt:hello"},
+		{"a value starting with the boundary", "", note("XY", "--XY0") + "--XY--\r\n", "--XY0", ""},
+		{"a file holding the boundary", "", note("XY", "hi") + file("XY", "a\n--XY b") + "--XY--\r\n", "hi", "a.txt:a\n--XY b"},
+		{"lines ending in LF", "", "--XY\nContent-Disposition: form-data; name=\"note\"\n\n--XY0\n--XY--", "--XY0", ""},
+		{"a gzip body", "gzip", gz.String(), "zipped", ""},
+	} {
+		head := "POST /form HTTP/1.1\r\nHost: x\r\nContent-Type: multipart/form-data; boundary=XY\r\nConnection: close\r\n"
+		if c.encoding != "" {
+			head += "Content-Encoding: " + c.encoding + "\r\n"
+		}
+		req := fmt.Sprintf("%sContent-Length: %d\r\n\r\n%s", head, len(c.body), c.body)
+		status, h, got := raw(t, addr, req)
+		if !strings.Contains(status, " 200 ") {
+			t.Errorf("%s: %s", c.name, status)
+			continue
+		}
+		mw := ""
+		for line := range strings.SplitSeq(h, "\r\n") {
+			if v, ok := strings.CutPrefix(line, "X-Goichi: "); ok {
+				mw = v
+			}
+		}
+		if mw != strconv.Quote(c.note) {
+			t.Errorf("%s: the middleware read %s, want %q", c.name, mw, c.note)
+		}
+		if want := strconv.Quote(c.note) + "|" + c.file; got != want {
+			t.Errorf("%s: the handler read %q, want %q", c.name, got, want)
+		}
 	}
 }

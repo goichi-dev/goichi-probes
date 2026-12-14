@@ -288,3 +288,29 @@ func TestSessionCookie(t *testing.T) {
 		t.Error("the default cookie name is still read", b)
 	}
 }
+
+func TestMultipartBodiesKeepTheirSizeAndCacheSlot(t *testing.T) {
+	part := func(name, v string) string {
+		return "--XY\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n" + v + "\r\n"
+	}
+	ct := "Content-Type: multipart/form-data; boundary=XY"
+	big := strings.Repeat("p", 900)
+	app := goichi.New(goichi.Config{})
+	app.POST("/limit", func(c *goichi.Context) error { return c.JSON("in") }, middleware.BodyLimit(100))
+	for _, body := range []string{
+		part("pad", big) + "--XY--\r\n",
+		part("note", "x\n--XY") + part("pad", big) + "--XY--\r\n",
+		part("pad", big) + part("note", "--XY0") + "--XY--\r\n",
+	} {
+		if a := request(app, "POST", "/limit", body, ct); a.code != 413 {
+			t.Errorf("BodyLimit(100) let a %d-byte multipart body in: %d %s", len(body), a.code, a.body)
+		}
+	}
+
+	app = counter(middleware.CacheConfig{Methods: []string{"POST"}}, "POST")
+	one := part("note", "a\n--XY") + part("who", "one") + "--XY--\r\n"
+	two := part("note", "b\n--XY") + part("who", "two") + "--XY--\r\n"
+	if a, b := request(app, "POST", "/s", one, ct).body, request(app, "POST", "/s", two, ct).body; a == b {
+		t.Errorf("two multipart forms got the same cached answer %s", a)
+	}
+}
