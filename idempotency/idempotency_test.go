@@ -62,7 +62,7 @@ func newRig(t *testing.T, cfg middleware.IdempotencyConfig) *rig {
 	return r
 }
 
-func (r *rig) do(t *testing.T, method, path, key, auth, ctype string, body []byte) (int, string, http.Header) {
+func (r *rig) do(t *testing.T, method, path, key, auth, ctype string, body []byte, edits ...func(*http.Request)) (int, string, http.Header) {
 	t.Helper()
 	req, _ := http.NewRequest(method, "http://x"+path, bytes.NewReader(body))
 	if key != "" {
@@ -73,6 +73,9 @@ func (r *rig) do(t *testing.T, method, path, key, auth, ctype string, body []byt
 	}
 	if ctype != "" {
 		req.Header.Set("Content-Type", ctype)
+	}
+	for _, edit := range edits {
+		edit(req)
 	}
 	res, err := r.app.Test(req, 5*time.Second)
 	if err != nil {
@@ -377,5 +380,22 @@ func TestKeysBelongToTheTokenSubject(t *testing.T) {
 	}
 	if s, _ := send("garbage"); s != 401 || calls.Load() != 2 {
 		t.Fatal("JWT did not run first", s)
+	}
+}
+
+func TestAScopeOfYourOwnSeparatesKeys(t *testing.T) {
+	r := newRig(t, middleware.IdempotencyConfig{Scope: func(c *goichi.Context) string {
+		return string(c.RequestCtx.Request.Header.Peek("X-Tenant"))
+	}})
+	send := func(tenant, auth string) (int, string, http.Header) {
+		return r.do(t, "POST", "/pay", "same", auth, "", nil, func(req *http.Request) { req.Header.Set("X-Tenant", tenant) })
+	}
+	send("a", "Bearer one")
+	if _, _, h := send("a", "Bearer two"); h.Get("Idempotent-Replayed") != "true" {
+		t.Fatal("Scope was not used: the same tenant with another Authorization ran again")
+	}
+	before := r.calls.Load()
+	if _, _, h := send("b", "Bearer one"); h.Get("Idempotent-Replayed") == "true" || r.calls.Load() != before+1 {
+		t.Fatal("another tenant got tenant a's answer")
 	}
 }
