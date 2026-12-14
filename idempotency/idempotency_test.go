@@ -42,6 +42,8 @@ func newRig(t *testing.T, cfg middleware.IdempotencyConfig) *rig {
 		switch string(c.RequestCtx.QueryArgs().Peek("do")) {
 		case "500":
 			return c.Status(500).JSON(map[string]any{"n": n})
+		case "199":
+			return c.Status(199).JSON(map[string]any{"n": n})
 		case "err":
 			return errors.New("handler failed")
 		case "panic":
@@ -109,11 +111,11 @@ func TestARetryGetsTheFirstAnswerAndOnlyItsOwn(t *testing.T) {
 
 func TestFailuresAreNotKept(t *testing.T) {
 	r := newRig(t, middleware.IdempotencyConfig{})
-	for _, do := range []string{"500", "err", "panic"} {
+	for _, do := range []string{"500", "err", "panic", "199"} {
 		before := r.calls.Load()
 		s1, _, _ := r.do(t, "POST", "/pay?do="+do, "k-"+do, "", "", nil)
 		s2, _, _ := r.do(t, "POST", "/pay?do="+do, "k-"+do, "", "", nil)
-		if r.calls.Load()-before != 2 {
+		if s2 == 503 || r.calls.Load()-before != 2 {
 			t.Fatalf("%s: %d %d ran %d times", do, s1, s2, r.calls.Load()-before)
 		}
 	}
