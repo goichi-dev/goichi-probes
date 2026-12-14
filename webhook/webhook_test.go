@@ -208,3 +208,31 @@ func TestACacheInFrontDoesNotServeUnsignedRequests(t *testing.T) {
 		t.Fatalf("a forged signature got %d from the cache", s)
 	}
 }
+
+func TestToleranceAndErrorHandlerOfYourOwn(t *testing.T) {
+	try := func(tolerance time.Duration, age time.Duration) int {
+		app := goichi.New(goichi.Config{})
+		app.POST("/hook", func(c *goichi.Context) error { return c.Ok("ok") }, middleware.Webhook(middleware.WebhookConfig{
+			Secrets: []string{"s3cret"}, Scheme: middleware.WebhookSlack, Tolerance: tolerance,
+			ErrorHandler: func(c *goichi.Context) error { return c.Status(403).JSON(map[string]string{"error": "go away"}) },
+		}))
+		req, _ := http.NewRequest("POST", "http://x/hook", strings.NewReader(body))
+		for k, v := range Sign("slack", "s3cret", body, time.Now().Add(-age).Unix()) {
+			req.Header.Set(k, v)
+		}
+		res, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.StatusCode
+	}
+	if s := try(30*time.Second, time.Minute); s != 403 {
+		t.Fatalf("a minute-old signature with a 30 s Tolerance got %d, want the ErrorHandler's 403", s)
+	}
+	if s := try(30*time.Second, 10*time.Second); s != 200 {
+		t.Fatalf("a 10 s old signature with a 30 s Tolerance got %d", s)
+	}
+	if s := try(time.Hour, 10*time.Minute); s != 200 {
+		t.Fatalf("a 10 min old signature with a one hour Tolerance got %d", s)
+	}
+}
