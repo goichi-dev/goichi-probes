@@ -7,7 +7,7 @@ require (
 	github.com/coder/websocket v1.8.16
 	github.com/eclipse/paho.mqtt.golang v1.5.2
 	github.com/goccy/go-json v0.12.0
-	github.com/goichi-dev/goichi v0.21.1-0.20261214061837-eed84f846033
+	github.com/goichi-dev/goichi v0.21.1-0.20261214062834-7f15d61e0e5c
 	github.com/goichi-dev/goichi/middleware/redisidempotency v0.0.0-20261214061837-eed84f846033
 	github.com/goichi-dev/goichi/middleware/redislimit v0.0.0-20261212172215-48fd5385f12f
 	github.com/goichi-dev/goichi/otel v0.2.1
