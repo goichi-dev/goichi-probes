@@ -328,3 +328,39 @@ func TestShutdownRacesListen(t *testing.T) {
 		}
 	}
 }
+
+// TestStopClosesUpgradesThatFinishAfterIt stops the WebSocket server right
+// after each handshake. The client has its 101 before the server keeps the
+// connection, so a Stop in between used to find nothing to close and left the
+// client open until it gave up.
+func TestStopClosesUpgradesThatFinishAfterIt(t *testing.T) {
+	var open, total atomic.Int32
+	var wg sync.WaitGroup
+	for range 16 {
+		wg.Go(func() {
+			for range 25 {
+				port := freePort(t)
+				sock := websocket.NewWebSocketServer(websocket.WebSocketConfig{ProtocolConfig: protocol.ProtocolConfig{Enabled: true, Address: "127.0.0.1", Port: port}})
+				if err := sock.Start(context.Background()); err != nil {
+					t.Error(err)
+					return
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+				conn, _, err := ws.Dial(ctx, fmt.Sprintf("ws://127.0.0.1:%d/ws", port), nil)
+				_ = sock.Stop(context.Background())
+				if err == nil {
+					total.Add(1)
+					if _, _, err := conn.Read(ctx); ws.CloseStatus(err) != ws.StatusGoingAway {
+						open.Add(1)
+					}
+					conn.CloseNow()
+				}
+				cancel()
+			}
+		})
+	}
+	wg.Wait()
+	if open.Load() > 0 {
+		t.Errorf("%d of %d clients got no going-away close", open.Load(), total.Load())
+	}
+}
