@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/goichi-dev/goichi"
+	"github.com/goichi-dev/goichi/autotls"
 )
 
 const coreTLSPort = 3526
@@ -39,6 +40,41 @@ func TestTLSConfigServesWithAFloor(t *testing.T) {
 	}
 	if conf.MinVersion != tls.VersionTLS10 || !slices.Equal(conf.NextProtos, []string{"h2", "http/1.1"}) {
 		t.Errorf("goichi must serve a copy and leave the application's TLSConfig as it was")
+	}
+}
+
+func TestTLSConfigFloorForGetConfigForClient(t *testing.T) {
+	weak := staticConfig(t)
+	serve(t, goichi.ServerConfig{TLSConfig: &tls.Config{GetConfigForClient: func(*tls.ClientHelloInfo) (*tls.Config, error) { return weak, nil }}}, coreTLSPort)
+	if a := get(coreTLSPort, "localhost"); !ok(a, "localhost") {
+		t.Errorf("TLSConfig with GetConfigForClient must serve the configuration it returns")
+	}
+	old, err := tls.Dial("tcp", "127.0.0.1:3526", &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS11})
+	if err == nil {
+		old.Close()
+		t.Errorf("a configuration from GetConfigForClient must never accept TLS below 1.2 either")
+	}
+	if weak.MinVersion != tls.VersionTLS10 {
+		t.Errorf("goichi must leave the configuration GetConfigForClient returns as it was")
+	}
+}
+
+func TestAutotlsConfigRefusals(t *testing.T) {
+	for _, h := range []string{"a..goichi.test", "goichi.test..", strings.Repeat("a", 64) + ".goichi.test", "*.goichi.test", "127.0.0.1", "goichi.test:443", "localhost", ""} {
+		if _, err := autotls.New(autotls.Config{Hosts: []string{h}, CacheDir: t.TempDir(), AcceptTOS: true}); err == nil {
+			t.Errorf("Hosts must refuse names a CA cannot issue for over TLS-ALPN-01 or HTTP-01")
+		}
+	}
+	for _, d := range []string{"http://ca.goichi.test/dir", "https:///dir", "ftp://ca.goichi.test/dir"} {
+		if _, err := autotls.New(autotls.Config{Hosts: []string{name}, CacheDir: t.TempDir(), AcceptTOS: true, DirectoryURL: d}); err == nil {
+			t.Errorf("DirectoryURL must be https, or a network attacker could stand in for the CA")
+		}
+	}
+	if _, err := autotls.New(autotls.Config{Hosts: []string{name}, CacheDir: t.TempDir()}); err == nil {
+		t.Errorf("New must refuse to start without AcceptTOS")
+	}
+	if _, err := autotls.New(autotls.Config{Hosts: []string{name}, AcceptTOS: true}); err == nil {
+		t.Errorf("New must refuse to start without CacheDir")
 	}
 }
 

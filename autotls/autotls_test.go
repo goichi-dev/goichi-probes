@@ -136,6 +136,26 @@ func TestCertificateForListedNamesOnly(t *testing.T) {
 	if a := get(tlsPort, "APP.Goichi.Test"); !ok(a, name) {
 		t.Errorf("a listed name in other letter case must be served its certificate")
 	}
+
+	before = orders.Load()
+	var rsaOnly sync.WaitGroup
+	for range 10 {
+		rsaOnly.Go(func() {
+			conn, err := tls.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", tlsPort), &tls.Config{
+				ServerName:         name,
+				InsecureSkipVerify: true,
+				MaxVersion:         tls.VersionTLS12,
+				CipherSuites:       []uint16{tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256},
+			})
+			if err == nil {
+				conn.Close()
+			}
+		})
+	}
+	rsaOnly.Wait()
+	if n := orders.Load() - before; n != 0 {
+		t.Errorf("a client that offers only RSA must not make the server order another certificate, %d orders were sent", n)
+	}
 }
 
 func TestHTTP01AndCache(t *testing.T) {
@@ -193,7 +213,7 @@ func TestHTTP01AndCache(t *testing.T) {
 
 func fakeCA(t *testing.T, status int) (*httptest.Server, *atomic.Int32) {
 	var hits atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		if status == http.StatusServiceUnavailable {
 			http.Error(w, "down", status)
@@ -209,7 +229,7 @@ func fakeCA(t *testing.T, status int) (*httptest.Server, *atomic.Int32) {
 
 func TestFailingCA(t *testing.T) {
 	srv, hits := fakeCA(t, http.StatusBadRequest)
-	m := manager(t, t.TempDir(), srv.URL+"/dir", nil)
+	m := manager(t, t.TempDir(), srv.URL+"/dir", srv.Client())
 	serve(t, goichi.ServerConfig{TLSConfig: m.TLSConfig()}, tlsPort)
 	var wg sync.WaitGroup
 	var served atomic.Int32
@@ -245,7 +265,7 @@ func TestFailingCA(t *testing.T) {
 
 func TestStalledCA(t *testing.T) {
 	srv, _ := fakeCA(t, http.StatusServiceUnavailable)
-	m := manager(t, t.TempDir(), srv.URL+"/dir", nil)
+	m := manager(t, t.TempDir(), srv.URL+"/dir", srv.Client())
 	serve(t, goichi.ServerConfig{TLSConfig: m.TLSConfig()}, tlsPort)
 	var wg sync.WaitGroup
 	start := time.Now()
