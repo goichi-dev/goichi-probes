@@ -252,13 +252,16 @@ func TestFailingCA(t *testing.T) {
 	if first != 1 {
 		t.Errorf("parallel handshakes must ask a refusing CA once, asked %d times", first)
 	}
+	_ = get(tlsPort, "www."+name)
+	second := hits.Load()
 	for range 10 {
 		_ = get(tlsPort, name)
+		_ = get(tlsPort, "www."+name)
 	}
 	if err := m.Obtain(context.Background()); err == nil {
 		t.Errorf("Obtain must report the failed request")
 	}
-	if hits.Load() != first {
+	if hits.Load() != second {
 		t.Errorf("a name whose request just failed must not be sent to the CA again before its backoff ends")
 	}
 }
