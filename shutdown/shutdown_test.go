@@ -339,8 +339,14 @@ func TestStopClosesUpgradesThatFinishAfterIt(t *testing.T) {
 	for range 16 {
 		wg.Go(func() {
 			for range 25 {
-				port := freePort(t)
+				ln, err := net.Listen("tcp", "127.0.0.1:0")
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				port := ln.Addr().(*net.TCPAddr).Port
 				sock := websocket.NewWebSocketServer(websocket.WebSocketConfig{ProtocolConfig: protocol.ProtocolConfig{Enabled: true, Address: "127.0.0.1", Port: port}})
+				sock.SetListener(ln)
 				if err := sock.Start(context.Background()); err != nil {
 					t.Error(err)
 					return
