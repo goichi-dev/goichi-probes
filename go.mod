@@ -7,7 +7,8 @@ require (
 	github.com/coder/websocket v1.8.16
 	github.com/eclipse/paho.mqtt.golang v1.5.2
 	github.com/goccy/go-json v0.12.0
-	github.com/goichi-dev/goichi v0.21.1-0.20261214081240-198b422108be
+	github.com/goichi-dev/goichi v0.21.1-0.20261215032411-e4f865611026
+	github.com/goichi-dev/goichi/autotls v0.0.0-20261215032411-e4f865611026
 	github.com/goichi-dev/goichi/middleware/rediscache v0.0.0-20261214080040-bae3883c312d
 	github.com/goichi-dev/goichi/middleware/redisidempotency v0.0.0-20261214080040-bae3883c312d
 	github.com/goichi-dev/goichi/middleware/redislimit v0.0.0-20261212172215-48fd5385f12f
@@ -21,6 +22,7 @@ require (
 	github.com/vektah/gqlparser/v2 v2.5.65
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0
+	golang.org/x/net v0.65.0
 	google.golang.org/grpc v1.85.1
 )
 
@@ -51,7 +53,7 @@ require (
 	go.opentelemetry.io/otel/metric v1.48.0 // indirect
 	go.opentelemetry.io/otel/trace v1.48.0 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
-	golang.org/x/net v0.65.0 // indirect
+	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/oauth2 v0.36.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect

@@ -23,7 +23,7 @@ if [ -n "$ref" ]; then
     ref=$sha
   fi
   go get "github.com/goichi-dev/goichi@$ref"
-  for m in session/redisstore middleware/redislimit pubsub/redisbroker middleware/redisidempotency middleware/rediscache; do
+  for m in session/redisstore middleware/redislimit pubsub/redisbroker middleware/redisidempotency middleware/rediscache autotls; do
     go get "github.com/goichi-dev/goichi/$m@$ref" 2>/dev/null ||
       echo "$m has no $ref, keeping the pinned version"
   done
@@ -31,14 +31,14 @@ if [ -n "$ref" ]; then
 fi
 if [ -n "$local_dir" ]; then
   go mod edit -replace "github.com/goichi-dev/goichi=$local_dir"
-  for m in session/redisstore middleware/redislimit pubsub/redisbroker middleware/redisidempotency middleware/rediscache; do
+  for m in session/redisstore middleware/redislimit pubsub/redisbroker middleware/redisidempotency middleware/rediscache autotls; do
     go mod edit -replace "github.com/goichi-dev/goichi/$m=$local_dir/$m"
   done
   go mod tidy
 fi
 echo "goichi $(go list -m -f '{{.Version}}{{with .Replace}} => {{.Path}}{{end}}' github.com/goichi-dev/goichi)"
 
-probes="${PROBES:-release ipv6 mcphttp errors panics shutdown http websocket proxy crosstalk logs docs httpclient ratelimit cors session upload options nethttp pubsub idempotency webhook cachestore fuzz}"
+probes="${PROBES:-release ipv6 mcphttp errors panics shutdown http websocket proxy crosstalk logs docs httpclient ratelimit cors session upload options nethttp pubsub idempotency webhook cachestore autotls fuzz}"
 exe=$(go env GOEXE)
 mkdir -p "$work/bin"
 if [[ " $probes " =~ \ (release|ipv6|mcphttp)\  ]]; then
@@ -88,7 +88,7 @@ for p in $probes; do
       echo "-- with Redis"
       go test -count=1 ./session || status=1
     fi
-  elif [ "$p" = panics ] || [ "$p" = shutdown ] || [ "$p" = crosstalk ] || [ "$p" = docs ] || [ "$p" = httpclient ] || [ "$p" = ratelimit ] || [ "$p" = logs ] || [ "$p" = cors ] || [ "$p" = upload ] || [ "$p" = options ] || [ "$p" = nethttp ] || [ "$p" = pubsub ] || [ "$p" = idempotency ] || [ "$p" = webhook ] || [ "$p" = cachestore ]; then
+  elif [ "$p" = panics ] || [ "$p" = shutdown ] || [ "$p" = crosstalk ] || [ "$p" = docs ] || [ "$p" = httpclient ] || [ "$p" = ratelimit ] || [ "$p" = logs ] || [ "$p" = cors ] || [ "$p" = upload ] || [ "$p" = options ] || [ "$p" = nethttp ] || [ "$p" = pubsub ] || [ "$p" = idempotency ] || [ "$p" = webhook ] || [ "$p" = cachestore ] || [ "$p" = autotls ]; then
     go test -count=1 "./$p" || status=1
   elif [ "$p" = http ]; then
     go test -count=1 ./httpbasics || status=1
