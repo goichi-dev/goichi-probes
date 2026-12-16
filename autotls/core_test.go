@@ -70,6 +70,11 @@ func TestAutotlsConfigRefusals(t *testing.T) {
 			t.Errorf("DirectoryURL must be https, or a network attacker could stand in for the CA")
 		}
 	}
+	for _, e := range []string{"ops", "mailto:ops@goichi.test", "Ops <ops@goichi.test>", "ops@goichi.test, dev@goichi.test", " ops@goichi.test"} {
+		if _, err := autotls.New(autotls.Config{Hosts: []string{name}, CacheDir: t.TempDir(), AcceptTOS: true, Email: e}); err == nil {
+			t.Errorf("Email must be one plain address, or the CA refuses the account at the first handshake")
+		}
+	}
 	if _, err := autotls.New(autotls.Config{Hosts: []string{name}, CacheDir: t.TempDir()}); err == nil {
 		t.Errorf("New must refuse to start without AcceptTOS")
 	}
