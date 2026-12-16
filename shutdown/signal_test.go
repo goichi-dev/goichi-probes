@@ -4,22 +4,28 @@ package shutdown
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/goichi-dev/goichi"
+	"github.com/goichi-dev/goichi/middleware"
 )
 
 const (
 	caseEnv = "SHUTDOWN_CASE"
 	portEnv = "SHUTDOWN_PORT"
+
+	workTime = 800 * time.Millisecond
 )
 
 func TestMain(m *testing.M) {
@@ -30,6 +36,31 @@ func TestMain(m *testing.M) {
 	app := goichi.New(goichi.Config{Server: goichi.ServerConfig{Multiprocess: mode == "children", NumChildren: 2}})
 	app.OnShutdown(func() { fmt.Println("HOOK", os.Getpid()) })
 	app.GET("/ok", func(c *goichi.Context) error { return c.JSON("ok") })
+	work := func(ctx context.Context) error {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(workTime):
+			return nil
+		}
+	}
+	app.GET("/work", func(c *goichi.Context) error {
+		if err := work(c.Context()); err != nil {
+			return err
+		}
+		return c.JSON("done")
+	})
+	app.GET("/limited", func(c *goichi.Context) error {
+		if err := work(c.Context()); err != nil {
+			return err
+		}
+		return c.JSON("done")
+	}, middleware.Timeout(5*time.Second))
+	app.GET("/nethttp", goichi.WrapHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := work(r.Context()); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+	})))
 	fmt.Println("PID", os.Getpid())
 	if err := app.ListenGraceful("127.0.0.1:" + os.Getenv(portEnv)); err != nil {
 		fmt.Println("ERROR", err)
@@ -88,6 +119,87 @@ func TestSignalStopsEveryProcess(t *testing.T) {
 			}
 			if !closed(net.JoinHostPort("127.0.0.1", strconv.Itoa(port))) {
 				t.Error("the port is still open")
+			}
+		})
+	}
+}
+
+// A deploy stops the processes while they answer. systemd and container
+// runtimes signal every process at once, others only the first one.
+func TestSignalLetsRequestsFinish(t *testing.T) {
+	for _, tt := range []struct {
+		mode      string
+		processes int
+		everyone  bool
+	}{{"single", 1, false}, {"children", 3, false}, {"children", 3, true}} {
+		t.Run(fmt.Sprintf("%s everyone=%v", tt.mode, tt.everyone), func(t *testing.T) {
+			port := freePort(t)
+			cmd := exec.Command(os.Args[0])
+			cmd.Env = append(os.Environ(), caseEnv+"="+tt.mode, portEnv+"="+strconv.Itoa(port))
+			out, err := cmd.StdoutPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			lines := bufio.NewScanner(out)
+			var pids []int
+			for len(pids) < tt.processes && lines.Scan() {
+				if s, ok := strings.CutPrefix(lines.Text(), "PID "); ok {
+					pid, _ := strconv.Atoi(s)
+					pids = append(pids, pid)
+				}
+			}
+			t.Cleanup(func() {
+				for _, pid := range pids {
+					_ = syscall.Kill(pid, syscall.SIGKILL)
+				}
+			})
+			addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+			reachable(t, addr)
+			time.Sleep(200 * time.Millisecond)
+
+			client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+			var wg sync.WaitGroup
+			for _, path := range []string{"/work", "/limited", "/nethttp"} {
+				for range 8 {
+					wg.Go(func() {
+						res, err := client.Get("http://" + addr + path)
+						if err != nil {
+							t.Errorf("%s: %v", path, err)
+							return
+						}
+						_ = res.Body.Close()
+						if res.StatusCode != http.StatusOK {
+							t.Errorf("%s: %s", path, res.Status)
+						}
+					})
+				}
+			}
+			time.Sleep(workTime / 2)
+			for i, pid := range pids {
+				if i == 0 || tt.everyone {
+					if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
+						t.Error(err)
+					}
+				}
+			}
+			wg.Wait()
+			for lines.Scan() {
+				if s, ok := strings.CutPrefix(lines.Text(), "PID "); ok {
+					t.Errorf("process %s was started during the shutdown", s)
+					pid, _ := strconv.Atoi(s)
+					pids = append(pids, pid)
+				}
+			}
+			if err := cmd.Wait(); err != nil {
+				t.Errorf("the process ended with %v", err)
+			}
+			for _, pid := range pids {
+				if syscall.Kill(pid, 0) == nil {
+					t.Errorf("process %d is still running", pid)
+				}
 			}
 		})
 	}
