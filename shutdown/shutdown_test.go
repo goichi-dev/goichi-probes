@@ -370,3 +370,93 @@ func TestStopClosesUpgradesThatFinishAfterIt(t *testing.T) {
 		t.Errorf("%d of %d clients got no going-away close", open.Load(), total.Load())
 	}
 }
+
+// A request that passes its context to a database must be able to finish at
+// shutdown: the context ends when the time for that is over, not before. An
+// answer that streams would never finish, so its context ends at once.
+func TestShutdownLetsRequestsFinish(t *testing.T) {
+	var streamEnded, lateEnded, polledEnded atomic.Int64
+	running := make(chan struct{}, 4)
+	s := start(t, goichi.ServerConfig{}, func(app *goichi.App) {
+		app.GET("/work", func(c *goichi.Context) error {
+			ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+			defer cancel()
+			running <- struct{}{}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(400 * time.Millisecond):
+			}
+			if err := c.Context().Err(); err != nil {
+				return err
+			}
+			return c.JSON("done")
+		})
+		app.GET("/late", func(c *goichi.Context) error {
+			running <- struct{}{}
+			<-c.Context().Done()
+			lateEnded.Store(time.Now().UnixNano())
+			return nil
+		})
+		app.GET("/polled", func(c *goichi.Context) error {
+			running <- struct{}{}
+			for end := time.Now().Add(10 * time.Second); c.Context().Err() == nil && time.Now().Before(end); {
+				time.Sleep(5 * time.Millisecond)
+			}
+			polledEnded.Store(time.Now().UnixNano())
+			return nil
+		})
+		app.GET("/stream", func(c *goichi.Context) error {
+			ctx := c.Context()
+			c.RequestCtx.SetBodyStreamWriter(func(w *bufio.Writer) {
+				_, _ = w.WriteString("a")
+				_ = w.Flush()
+				running <- struct{}{}
+				select {
+				case <-ctx.Done():
+				case <-time.After(10 * time.Second):
+				}
+				streamEnded.Store(time.Now().UnixNano())
+			})
+			return nil
+		})
+	})
+	var wg sync.WaitGroup
+	var status atomic.Int32
+	for _, path := range []string{"/work", "/late", "/polled", "/stream"} {
+		wg.Go(func() {
+			res, err := http.Get("http://" + s.addr + path)
+			if err != nil {
+				return
+			}
+			_, _ = io.Copy(io.Discard, res.Body)
+			_ = res.Body.Close()
+			if path == "/work" {
+				status.Store(int32(res.StatusCode))
+			}
+		})
+	}
+	for range 4 {
+		<-running
+	}
+	time.Sleep(50 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	begin := time.Now()
+	_ = s.Shutdown(ctx)
+	for end := time.Now().Add(slack); time.Now().Before(end) && (lateEnded.Load() == 0 || polledEnded.Load() == 0); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if status.Load() != http.StatusOK {
+		t.Errorf("a request with 400 ms of work left got %d", status.Load())
+	}
+	after := func(at int64) time.Duration { return time.Unix(0, at).Sub(begin) }
+	if at := streamEnded.Load(); at == 0 || after(at) > 300*time.Millisecond {
+		t.Errorf("the context of a streamed answer ended %v after the shutdown began", after(at))
+	}
+	for name, at := range map[string]int64{"waiting": lateEnded.Load(), "polling": polledEnded.Load()} {
+		if at == 0 || after(at) < limit-50*time.Millisecond {
+			t.Errorf("a handler %s on its context saw it end %v after the shutdown began, with %v to finish", name, after(at), limit)
+		}
+	}
+}

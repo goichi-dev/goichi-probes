@@ -244,12 +244,15 @@ func TestContextOutlivesTheRouterWhereItMust(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("the waiting request did not start")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	begin := time.Now()
 	_ = app.Shutdown(ctx)
-	if !sawDone.Load() || time.Since(begin) > 2*time.Second {
-		t.Errorf("a handler waiting on its context did not see the server shut down (%v)", time.Since(begin))
+	for !sawDone.Load() && time.Since(begin) < 2*time.Second {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if took := time.Since(begin); !sawDone.Load() || took < 900*time.Millisecond {
+		t.Errorf("a handler waiting on its context saw it end: %v, %v after a shutdown that gave it a second", sawDone.Load(), took)
 	}
 }
 
