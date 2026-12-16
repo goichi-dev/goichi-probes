@@ -29,6 +29,7 @@ var cases = map[string]func() error{
 	"a client that never reads":              stalledReader,
 	"a message without end":                  hugeMessage,
 	"OnDisconnect runs once for each client": disconnectOnce,
+	"a PongWait of one second":               shortPongWait,
 }
 
 func TestMain(m *testing.M) {
@@ -67,15 +68,18 @@ func TestServerWithstands(t *testing.T) {
 }
 
 func start(setup func(*websocket.WebSocketServer)) (*websocket.WebSocketServer, string, error) {
+	return startWith(websocket.WebSocketConfig{PingInterval: 1}, setup)
+}
+
+func startWith(cfg websocket.WebSocketConfig, setup func(*websocket.WebSocketServer)) (*websocket.WebSocketServer, string, error) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, "", err
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
 	_ = ln.Close()
-	srv := websocket.NewWebSocketServer(websocket.WebSocketConfig{
-		ProtocolConfig: protocol.ProtocolConfig{Enabled: true, Address: "127.0.0.1", Port: port}, PingInterval: 1,
-	})
+	cfg.ProtocolConfig = protocol.ProtocolConfig{Enabled: true, Address: "127.0.0.1", Port: port}
+	srv := websocket.NewWebSocketServer(cfg)
 	setup(srv)
 	if err := srv.Start(context.Background()); err != nil {
 		return nil, "", err
@@ -248,6 +252,38 @@ func disconnectOnce() error {
 	time.Sleep(300 * time.Millisecond)
 	if n := ended.Load(); n != 5 {
 		return errors.New(fmt.Sprint("OnDisconnect ran ", n, " times for 5 clients"))
+	}
+	return nil
+}
+
+// shortPongWait keeps a client that answers pings and drops one that does not.
+func shortPongWait() error {
+	srv, addr, err := startWith(websocket.WebSocketConfig{PongWait: 1}, func(*websocket.WebSocketServer) {})
+	if err != nil {
+		return err
+	}
+	defer srv.Stop(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	c, err := join(ctx, addr)
+	if err != nil {
+		return err
+	}
+	defer c.CloseNow()
+	dropped := c.CloseRead(ctx)
+	silent, err := rawJoin(addr)
+	if err != nil {
+		return err
+	}
+	defer silent.Close()
+	select {
+	case <-dropped.Done():
+		return errors.New("a client that answers pings was dropped")
+	case <-time.After(2500 * time.Millisecond):
+	}
+	_ = silent.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := io.Copy(io.Discard, silent); err != nil {
+		return errors.New("a client that stays silent was kept")
 	}
 	return nil
 }
