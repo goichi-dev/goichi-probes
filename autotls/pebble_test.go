@@ -70,12 +70,12 @@ func run(m *testing.M) (int, error) {
 		return 0, err
 	}
 	defer stopDNS()
-	p, err := startPebble(work)
+	p, err := startPebble(work, certLifetime)
 	if err != nil {
 		return 0, err
 	}
-	defer p.stop()
 	ca = p
+	defer func() { ca.stop() }()
 	code := m.Run()
 	if code != 0 {
 		log, _ := os.ReadFile(filepath.Join(work, "pebble.log"))
@@ -84,7 +84,7 @@ func run(m *testing.M) (int, error) {
 	return code, nil
 }
 
-func startPebble(work string) (*pebble, error) {
+func startPebble(work string, lifetime time.Duration) (*pebble, error) {
 	bin := filepath.Join(work, "bin")
 	install := exec.Command("go", "install", "github.com/letsencrypt/pebble/v2/cmd/pebble@"+pebbleVersion)
 	install.Env = append(os.Environ(), "GOBIN="+bin, "GOFLAGS=")
@@ -114,6 +114,7 @@ func startPebble(work string) (*pebble, error) {
 		"tlsPort":                        tlsPort,
 		"ocspResponderURL":               "",
 		"externalAccountBindingRequired": false,
+		"profiles":                       map[string]any{"default": map[string]any{"description": "probe", "validityPeriod": int(lifetime.Seconds())}},
 	}}
 	b, _ := json.Marshal(conf)
 	confFile := filepath.Join(work, "pebble.json")
@@ -128,7 +129,9 @@ func startPebble(work string) (*pebble, error) {
 	cmd.Env = append(os.Environ(), "PEBBLE_VA_NOSLEEP=1", "PEBBLE_WFE_NONCEREJECT=0", "PEBBLE_AUTHZREUSE=0")
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
-	if err := cmd.Start(); err != nil {
+	err = cmd.Start()
+	logFile.Close()
+	if err != nil {
 		return nil, err
 	}
 	p := &pebble{dir: work, roots: roots, cmd: cmd}
