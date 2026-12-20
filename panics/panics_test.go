@@ -101,14 +101,48 @@ func local(port int) protocol.ProtocolConfig {
 	return protocol.ProtocolConfig{Enabled: true, Address: "127.0.0.1", Port: port}
 }
 
-func serve(app *goichi.App) (string, error) {
-	port, err := freePort()
+func held() (net.Listener, int, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		return "", err
+		return nil, 0, err
 	}
-	addr := fmt.Sprintf("127.0.0.1:%d", port)
-	go func() { _ = app.Listen(addr) }()
-	return addr, reachable(addr)
+	return ln, ln.Addr().(*net.TCPAddr).Port, nil
+}
+
+func serve(app *goichi.App) (string, error) {
+	id := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	app.GET("/probe-owner", func(c *goichi.Context) error {
+		c.RequestCtx.SetBodyString(id)
+		return nil
+	})
+	client := http.Client{Timeout: time.Second}
+	for range 5 {
+		port, err := freePort()
+		if err != nil {
+			return "", err
+		}
+		addr := fmt.Sprintf("127.0.0.1:%d", port)
+		listen := make(chan error, 1)
+		go func() { listen <- app.Listen(addr) }()
+		for end := time.Now().Add(wait); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+			select {
+			case <-listen:
+				end = time.Time{}
+				continue
+			default:
+			}
+			res, err := client.Get("http://" + addr + "/probe-owner")
+			if err != nil {
+				continue
+			}
+			b, _ := io.ReadAll(res.Body)
+			_ = res.Body.Close()
+			if string(b) == id {
+				return addr, nil
+			}
+		}
+	}
+	return "", errors.New("the server did not start on a port of its own")
 }
 
 func reachable(addr string) error {
@@ -252,7 +286,7 @@ func timeoutSession() error {
 }
 
 func websocketPanic(where string) error {
-	port, err := freePort()
+	ln, port, err := held()
 	if err != nil {
 		return err
 	}
@@ -262,6 +296,7 @@ func websocketPanic(where string) error {
 		}
 	}
 	srv := websocket.NewWebSocketServer(websocket.WebSocketConfig{ProtocolConfig: local(port), Path: "/ws"})
+	srv.SetListener(ln)
 	var connected, gone atomic.Bool
 	srv.OnConnect = func(c *websocket.WebSocketConn) {
 		if connected.CompareAndSwap(false, true) {
@@ -330,7 +365,7 @@ func tcpPanic(where string) error {
 			}()
 		}
 	}()
-	port, err := freePort()
+	ln, port, err := held()
 	if err != nil {
 		return err
 	}
@@ -353,6 +388,7 @@ func tcpPanic(where string) error {
 	cfg.OnClose = func(*proxy.TCPConn, int64, int64) { bad("close") }
 	cfg.ErrorHandler = func(*proxy.TCPConn, error) { bad("error") }
 	p := proxy.NewTCPProxy(cfg)
+	p.SetListener(ln)
 	if err := p.Start(context.Background()); err != nil {
 		return err
 	}
@@ -400,11 +436,12 @@ func tcpPanic(where string) error {
 }
 
 func mcpPanic() error {
-	port, err := freePort()
+	ln, port, err := held()
 	if err != nil {
 		return err
 	}
 	srv := mcp.NewMCPServer(mcp.MCPConfig{ProtocolConfig: local(port)})
+	srv.SetListener(ln)
 	_ = srv.RegisterTool(&mcp.Tool{Name: "bad", Handler: func(context.Context, map[string]any) (any, error) { panic(boom) }})
 	_ = srv.RegisterTool(&mcp.Tool{Name: "good", Handler: func(context.Context, map[string]any) (any, error) { return "fine", nil }})
 	if err := srv.Start(context.Background()); err != nil {
@@ -428,11 +465,12 @@ func mcpPanic() error {
 }
 
 func mqttPanic(client bool) error {
-	port, err := freePort()
+	ln, port, err := held()
 	if err != nil {
 		return err
 	}
 	broker := mqtt.NewMQTTBroker(mqtt.MQTTConfig{ProtocolConfig: local(port)})
+	broker.SetListener(ln)
 	if err := broker.Start(context.Background()); err != nil {
 		return err
 	}

@@ -56,6 +56,8 @@ func FuzzBind(f *testing.F) {
 	f.Add(uint8(4), []byte(`[1,2,3]`), "tag=a&tag=b&tag=c&tag=d", "")
 	f.Add(uint8(0), []byte(`{"extra":`+strings.Repeat("[", 200)+strings.Repeat("]", 200)+`}`), "", "")
 	f.Add(uint8(7), []byte(`{"email":"a@b.example\r\nBcc: x@y.example"}`), "deep=%E0%B8%81%E0%B8%82", "1")
+	f.Add(uint8(0), []byte("{\"site\":\"http://x.example/#\x7f\"}"), "", "")
+	f.Add(uint8(0), []byte(`{"site":"https://x.example/#a\r\nSet-Cookie: x=1"}`), "", "")
 	f.Fuzz(func(t *testing.T, sel uint8, body []byte, query, header string) {
 		ctx := newCtx("POST", "/bind?"+query, loopbackPeer)
 		if ct := bindContentTypes[int(sel)%len(bindContentTypes)]; ct != "" {
