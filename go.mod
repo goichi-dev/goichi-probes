@@ -7,7 +7,7 @@ require (
 	github.com/coder/websocket v1.8.16
 	github.com/eclipse/paho.mqtt.golang v1.5.2
 	github.com/goccy/go-json v0.12.0
-	github.com/goichi-dev/goichi v0.22.2-0.20261220135346-4c3485cc0314
+	github.com/goichi-dev/goichi v0.22.2-0.20261220145933-51b71e2d8056
 	github.com/goichi-dev/goichi/autotls v0.1.0
 	github.com/goichi-dev/goichi/middleware/rediscache v0.1.0
 	github.com/goichi-dev/goichi/middleware/redisidempotency v0.1.0
@@ -18,8 +18,8 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/redis/go-redis/v9 v9.24.1
-	github.com/valyala/fasthttp v1.82.0
-	github.com/vektah/gqlparser/v2 v2.5.65
+	github.com/valyala/fasthttp v1.83.0
+	github.com/vektah/gqlparser/v2 v2.5.66
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0
 	golang.org/x/net v0.65.0
