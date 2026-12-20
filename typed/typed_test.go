@@ -215,6 +215,12 @@ func TestHTTPError(t *testing.T) {
 			return order{}, errors.Join(errors.New(secret), &goichi.HTTPError{Status: 410, Message: "order gone"})
 		case "bare":
 			return order{}, &goichi.HTTPError{Status: 404}
+		case "unknown":
+			return order{}, &goichi.HTTPError{Status: 499}
+		case "unavailable":
+			return order{}, &goichi.HTTPError{Status: 503}
+		case "helper":
+			return order{ID: secret}, c.NotFound("no such order")
 		case "low":
 			return order{}, &goichi.HTTPError{Status: 302, Message: secret}
 		case "high":
@@ -245,7 +251,10 @@ func TestHTTPError(t *testing.T) {
 		{"/orders/409", answer{409, `{"error":"order \"1\" is locked"}`, ""}},
 		{"/orders/wrapped", answer{404, `{"error":"order not found"}`, ""}},
 		{"/orders/joined", answer{410, `{"error":"order gone"}`, ""}},
-		{"/orders/bare", answer{404, `{"error":"Not Found"}`, ""}},
+		{"/orders/bare", answer{404, `{"error":"not found"}`, ""}},
+		{"/orders/unknown", answer{499, `{"error":"error"}`, ""}},
+		{"/orders/unavailable", answer{503, `{"error":"service unavailable"}`, ""}},
+		{"/orders/helper", answer{404, `{"error":"no such order"}` + "\n", ""}},
 		{"/orders/low", answer{500, generic, ""}},
 		{"/orders/high", answer{500, generic, ""}},
 		{"/orders/zero", answer{500, generic, ""}},
@@ -495,7 +504,6 @@ func TestSourceFieldsFromTheirSource(t *testing.T) {
 }
 
 func TestSourceFieldsNotFromTheBody(t *testing.T) {
-	t.Skip("needs goichi #150 (Bind keeps header, query and param fields out of a JSON body); re-enable once typed-handlers has it")
 	app := goichi.New()
 	goichi.Post(app, "/u/:id", func(c *goichi.Context, in sourced) (sourced, error) { return in, nil })
 	got := send(t, app, "POST", "/u/7", `{"ID":"evil","Page":"evil","UserID":"evil","userid":"evil","name":"n"}`)
