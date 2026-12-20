@@ -19,7 +19,7 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/valyala/fasthttp v1.82.0
-	github.com/vektah/gqlparser/v2 v2.5.65
+	github.com/vektah/gqlparser/v2 v2.5.66
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0
 	golang.org/x/net v0.65.0
