@@ -1,6 +1,8 @@
 package httpbasics
 
 import (
+	"bytes"
+	"mime/multipart"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -69,5 +71,40 @@ func TestBindKeepsSourceFieldsOutOfTheBody(t *testing.T) {
 	got = bind("/u/5", nil, identity{Role: "preset", UserID: "preset"})
 	if got.Role != "preset" || got.UserID != "preset" {
 		t.Errorf("value set before Bind lost: %+v", got)
+	}
+}
+
+type upload struct {
+	Title string                  `form:"title" json:"title"`
+	File  *multipart.FileHeader   `form:"file" validate:"required"`
+	More  []*multipart.FileHeader `form:"more" json:"more"`
+}
+
+func TestBindTakesFilesOnlyFromAForm(t *testing.T) {
+	app := goichi.New(goichi.Config{})
+	var got upload
+	app.POST("/up", func(c *goichi.Context) error {
+		got = upload{}
+		if err := c.Bind(&got); err != nil {
+			return err
+		}
+		return c.JSON(goichi.Map{"ok": true})
+	})
+	req := httptest.NewRequest("POST", "/up", strings.NewReader(`{"title":"t","File":{"Filename":"../x","Size":5},"more":[{"Filename":"y","Size":1}]}`))
+	req.Header.Set("Content-Type", "application/json")
+	if res, _ := do(t, app, req); res.StatusCode != 422 || got.File != nil || len(got.More) != 0 {
+		t.Errorf("a JSON body filled upload fields: status %d, file %v, more %d", res.StatusCode, got.File != nil, len(got.More))
+	}
+
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	_ = w.WriteField("title", "t")
+	fw, _ := w.CreateFormFile("file", "a.txt")
+	_, _ = fw.Write([]byte("hello"))
+	_ = w.Close()
+	req = httptest.NewRequest("POST", "/up", &buf)
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	if res, _ := do(t, app, req); res.StatusCode != 200 || got.File == nil || got.File.Filename != "a.txt" || got.File.Size != 5 {
+		t.Errorf("a multipart upload no longer fills the field: status %d", res.StatusCode)
 	}
 }
