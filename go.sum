@@ -27,13 +27,8 @@ github.com/go-viper/mapstructure/v2 v2.5.0 h1:vM5IJoUAy3d7zRSVtIwQgBj7BiWtMPfmPE
 github.com/go-viper/mapstructure/v2 v2.5.0/go.mod h1:oJDH3BJKyqBA2TXFhDsKDGDTlndYOZ6rGS0BRZIxGhM=
 github.com/goccy/go-json v0.12.0 h1:pD+oWouAiz4yruwXIt/iT+lOMeyhr1aTtxzaMP/RgVI=
 github.com/goccy/go-json v0.12.0/go.mod h1:3NdmfEkZlB7YI5UFw/qdFKq8XN1aiWR0YyRPWZNQltY=
-<<<<<<< HEAD
-github.com/goichi-dev/goichi v0.23.1-0.20261221145228-a5b6ed5fdcd5 h1:KPHVmj6FgVNj5ikmIcYS1VFXD3+isqHR2557YFFO1ls=
-github.com/goichi-dev/goichi v0.23.1-0.20261221145228-a5b6ed5fdcd5/go.mod h1:I6ju8Tp8BRTSdJ/3UKM4ueAHT7Bl7qP87GrF0eYLkVM=
-=======
-github.com/goichi-dev/goichi v0.23.1-0.20261221144821-e7e70268f227 h1:YB2JZfgQAkxH54rCmdpsv3ZvhFvtXbp+q96ulClrUc8=
-github.com/goichi-dev/goichi v0.23.1-0.20261221144821-e7e70268f227/go.mod h1:I6ju8Tp8BRTSdJ/3UKM4ueAHT7Bl7qP87GrF0eYLkVM=
->>>>>>> origin/master
+github.com/goichi-dev/goichi v0.23.1-0.20261221145445-ae70989c15e5 h1:VfBN3+Zpc+b3x8YpGDTQsYfKoE6/7ia8o7CyZTLYsAw=
+github.com/goichi-dev/goichi v0.23.1-0.20261221145445-ae70989c15e5/go.mod h1:I6ju8Tp8BRTSdJ/3UKM4ueAHT7Bl7qP87GrF0eYLkVM=
 github.com/goichi-dev/goichi/autotls v0.1.0 h1:TDnzaL2X5RBs7SJzTCBAXGTFpqJKmSBcxbR2evAOkhY=
 github.com/goichi-dev/goichi/autotls v0.1.0/go.mod h1:gJyUhPYCGQ2S0UTuea0Cr87VO/GS2NMaIfMPGxFVWiI=
 github.com/goichi-dev/goichi/middleware/rediscache v0.1.0 h1:VyFSEps4DTZs/xmBHUyNsYyqONFJzRcrZUXSWY/eEH4=
