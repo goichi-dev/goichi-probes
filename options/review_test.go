@@ -525,7 +525,7 @@ func TestPostAfterUpstreamClosedIdleConnection(t *testing.T) {
 					t.Errorf("httpclient on %s, POST %d after the server closed its idle connection: %v", name, i, err)
 				}
 			}
-			time.Sleep(2 * time.Second)
+			time.Sleep(3 * time.Second)
 		}
 		if n := served.Load(); n != 12 {
 			t.Errorf("12 POSTs were carried out %d times", n)
