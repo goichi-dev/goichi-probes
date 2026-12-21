@@ -7,7 +7,7 @@ require (
 	github.com/coder/websocket v1.8.16
 	github.com/eclipse/paho.mqtt.golang v1.5.2
 	github.com/goccy/go-json v0.12.0
-	github.com/goichi-dev/goichi v0.23.1-0.20261221122042-14fd5be3872c
+	github.com/goichi-dev/goichi v0.23.1-0.20261221123138-7b9134ecedd2
 	github.com/goichi-dev/goichi/autotls v0.1.0
 	github.com/goichi-dev/goichi/middleware/rediscache v0.1.0
 	github.com/goichi-dev/goichi/middleware/redisidempotency v0.1.0

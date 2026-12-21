@@ -27,8 +27,8 @@ github.com/go-viper/mapstructure/v2 v2.5.0 h1:vM5IJoUAy3d7zRSVtIwQgBj7BiWtMPfmPE
 github.com/go-viper/mapstructure/v2 v2.5.0/go.mod h1:oJDH3BJKyqBA2TXFhDsKDGDTlndYOZ6rGS0BRZIxGhM=
 github.com/goccy/go-json v0.12.0 h1:pD+oWouAiz4yruwXIt/iT+lOMeyhr1aTtxzaMP/RgVI=
 github.com/goccy/go-json v0.12.0/go.mod h1:3NdmfEkZlB7YI5UFw/qdFKq8XN1aiWR0YyRPWZNQltY=
-github.com/goichi-dev/goichi v0.23.1-0.20261221122042-14fd5be3872c h1:27yTtLQcKLkv6JVkm+IdKQEn0Q9tIHpYAiFWjgfd0u0=
-github.com/goichi-dev/goichi v0.23.1-0.20261221122042-14fd5be3872c/go.mod h1:I6ju8Tp8BRTSdJ/3UKM4ueAHT7Bl7qP87GrF0eYLkVM=
+github.com/goichi-dev/goichi v0.23.1-0.20261221123138-7b9134ecedd2 h1:C2fHs7Mx0vfYJzgTBE4U1Li21l7jDNxwyXPnXvj/54U=
+github.com/goichi-dev/goichi v0.23.1-0.20261221123138-7b9134ecedd2/go.mod h1:I6ju8Tp8BRTSdJ/3UKM4ueAHT7Bl7qP87GrF0eYLkVM=
 github.com/goichi-dev/goichi/autotls v0.1.0 h1:TDnzaL2X5RBs7SJzTCBAXGTFpqJKmSBcxbR2evAOkhY=
 github.com/goichi-dev/goichi/autotls v0.1.0/go.mod h1:gJyUhPYCGQ2S0UTuea0Cr87VO/GS2NMaIfMPGxFVWiI=
 github.com/goichi-dev/goichi/middleware/rediscache v0.1.0 h1:VyFSEps4DTZs/xmBHUyNsYyqONFJzRcrZUXSWY/eEH4=
