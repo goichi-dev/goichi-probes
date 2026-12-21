@@ -160,8 +160,8 @@ func TestBindAllocatesEmbeddedPointersWhenAValueArrives(t *testing.T) {
 	}
 
 	res, err := app.Test(httptest.NewRequest("GET", "/self?q=1", nil))
-	if err != nil || res.StatusCode != 200 || self.Q != "1" {
-		t.Errorf("a struct embedding a pointer to itself: status %v err %v q %q", res, err, self.Q)
+	if err != nil || res.StatusCode != 200 || self.Q != "1" || self.selfEmbed != nil {
+		t.Errorf("a struct embedding a pointer to itself: status %v err %v q %q inner %v", res, err, self.Q, self.selfEmbed)
 	}
 
 	_, body := readSpec(t, app, "/docs/openapi.json")
