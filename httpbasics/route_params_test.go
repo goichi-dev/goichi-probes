@@ -44,7 +44,7 @@ func TestParamsListTheMatchedRoute(t *testing.T) {
 		{"GET", "/a/1/static/3", "/a/:x/static/:z x=1 z=3"},
 		{"GET", "/a/7", "/a/:id id=7"},
 		{"GET", "/files/a/b.txt", "/files/*path path=a/b.txt"},
-		{"GET", "/bare/q", "/bare/* =q"},
+		{"GET", "/bare/q", "/bare/* *=q"},
 		{"GET", "/plain", "/plain"},
 		{"HEAD", "/a/9", "/a/:id id=9"},
 		{"GET", "/hosp/10001/visits/V1", "/hosp/:hospcode/visits/:vn hospcode=10001 vn=V1"},
