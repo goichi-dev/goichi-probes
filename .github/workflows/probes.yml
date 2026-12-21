@@ -43,7 +43,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           check-latest: true
           cache: ${{ github.ref == 'refs/heads/master' }}
 
@@ -93,7 +93,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           check-latest: true
           cache: ${{ github.ref == 'refs/heads/master' }}
 
@@ -102,7 +102,7 @@ jobs:
           REDIS_ADDR: 127.0.0.1:6379
           GOICHI_REF: ${{ github.event_name == 'schedule' && 'master' || inputs.ref }}
           GOFLAGS: -race
-          PROBES: errors panics shutdown http websocket proxy crosstalk logs docs httpclient ratelimit cors session upload options nethttp pubsub idempotency webhook cachestore autotls fuzz
+          PROBES: errors panics shutdown http websocket proxy crosstalk logs docs httpclient ratelimit cors session upload options nethttp pubsub idempotency webhook cachestore autotls typed fuzz
         run: bash run.sh
 
   fuzz:
@@ -116,7 +116,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           check-latest: true
           cache: false
 
