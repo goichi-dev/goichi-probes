@@ -39,6 +39,12 @@ func FuzzRouter(f *testing.F) {
 	f.Add("/files/*fp\n/files/:name", "/files/a%2Fb", uint8(3))
 	f.Add("/f/*path\n/f/*rest/x", "/f/a/b", uint8(0))
 	f.Add("/a/:x*y/b\n/a/*z", "/a/q*w/b", uint8(1))
+	f.Add("/files/*path\n/:name", "/files", uint8(0))
+	f.Add("/files/*path\n/:name", "/files", uint8(1))
+	f.Add("/*", "/", uint8(1))
+	f.Add("//*", "/", uint8(0))
+	f.Add("/0/*\n/0*", "/0", uint8(0))
+	f.Add("/f/*", "/f/a", uint8(0))
 	f.Fuzz(func(t *testing.T, routes, uri string, flags uint8) {
 		strict, caseSensitive := flags&1 != 0, flags&2 != 0
 		r := goichi.NewRouter(strict, caseSensitive)
@@ -150,24 +156,37 @@ func expectRoute(specs []routeSpec, path string, strict, ci bool) (int, []core.P
 	if path == "" {
 		path = "/"
 	}
-	best := -1
+	best, bestAdded := -1, false
 	var bestKinds []int
 	var bestParams []core.Param
 	for i, s := range specs {
 		var kinds []int
 		var caps []core.Param
-		if path == "/" {
-			if len(s.toks) != 0 {
+		added := false
+		if len(s.toks) == 0 {
+			if path != "/" {
 				continue
 			}
 		} else {
+			rest := path[1:]
 			var ok bool
-			if kinds, caps, ok = matchTokens(s.toks, path[1:], ci); !ok || len(s.toks) == 0 {
+			kinds, caps, ok = matchTokens(s.toks, rest, ci)
+			if !ok && !strict && s.toks[len(s.toks)-1].kind == tokCatchAll {
+				kinds, caps, ok = matchTokens(s.toks, rest+"/", ci)
+				if ok {
+					kinds, added = slices.Delete(kinds, len(kinds)-2, len(kinds)-1), true
+				}
+			}
+			if !ok {
 				continue
 			}
 		}
-		if best < 0 || compareKinds(kinds, bestKinds) <= 0 {
-			best, bestKinds, bestParams = i, kinds, caps
+		if best < 0 {
+			best, bestAdded, bestKinds, bestParams = i, added, kinds, caps
+			continue
+		}
+		if c := compareKinds(kinds, bestKinds); c < 0 || c == 0 && (!added || bestAdded) {
+			best, bestAdded, bestKinds, bestParams = i, added, kinds, caps
 		}
 	}
 	return best, bestParams
@@ -198,8 +217,12 @@ func matchTokens(toks []token, path string, ci bool) ([]int, []core.Param, bool)
 			caps = append(caps, core.Param{Key: tk.text, Value: path[:end]})
 			path = path[end:]
 		case tokCatchAll:
+			key := tk.text
+			if key == "" {
+				key = "*"
+			}
 			kinds = append(kinds, tokCatchAll)
-			caps = append(caps, core.Param{Key: tk.text, Value: path})
+			caps = append(caps, core.Param{Key: key, Value: path})
 			path = ""
 		}
 	}
