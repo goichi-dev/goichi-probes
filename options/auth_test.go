@@ -3,6 +3,7 @@ package options
 import (
 	"context"
 	"log"
+	"net"
 	"net/http/httptest"
 	"os"
 	"strings"
@@ -11,6 +12,8 @@ import (
 
 	"github.com/goichi-dev/goichi"
 	"github.com/goichi-dev/goichi/middleware"
+	"github.com/goichi-dev/goichi/protocol"
+	"github.com/goichi-dev/goichi/protocol/websocket"
 )
 
 func started(app *goichi.App) error {
@@ -137,5 +140,54 @@ func TestMustEnv(t *testing.T) {
 	t.Setenv(name, " s3cret ")
 	if v, m := get(); v != " s3cret " || m != nil {
 		t.Errorf("%q %v", v, m)
+	}
+}
+
+// TestProtocolsDoNotOpenWithoutAKey asks for JWT auth without a key and starts a
+// protocol on its own port. A client without a token must not get in.
+func TestProtocolsDoNotOpenWithoutAKey(t *testing.T) {
+	ctx := context.Background()
+	key := strings.Repeat("s", 32)
+	for _, c := range []struct {
+		name  string
+		jwt   middleware.JWTConfig
+		later *middleware.JWTConfig
+		runs  bool
+	}{
+		{"no auth", middleware.JWTConfig{}, nil, true},
+		{"a key", middleware.JWTConfig{Secret: key}, nil, true},
+		{"Config.JWT without a key", middleware.JWTConfig{Issuer: "me"}, nil, false},
+		{"SetJWTAuth without a key", middleware.JWTConfig{}, &middleware.JWTConfig{}, false},
+	} {
+		for how, start := range map[string]func(*goichi.App) error{
+			"StartAllProtocols": func(app *goichi.App) error { return app.StartAllProtocols(ctx) },
+			"StartProtocols":    func(app *goichi.App) error { return app.StartProtocols(ctx, "websocket") },
+			"Listen":            func(app *goichi.App) error { return started(app) },
+		} {
+			ln, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			addr := ln.Addr().(*net.TCPAddr)
+			ln.Close()
+			app := goichi.New(goichi.Config{Server: goichi.ServerConfig{AppName: "probe"}, JWT: c.jwt})
+			ws := websocket.NewWebSocketServer(websocket.WebSocketConfig{ProtocolConfig: protocol.ProtocolConfig{Enabled: true, Address: "127.0.0.1", Port: addr.Port}, Path: "/ws"})
+			app.RegisterProtocol(ws)
+			if c.later != nil {
+				app.SetJWTAuth(*c.later)
+			}
+			if err := start(app); (err == nil) != c.runs {
+				t.Errorf("%s, %s: %v", c.name, how, err)
+			}
+			if !c.runs {
+				if conn, err := net.DialTimeout("tcp", addr.String(), 200*time.Millisecond); err == nil {
+					conn.Close()
+					t.Errorf("%s, %s: the protocol listens", c.name, how)
+				}
+			}
+			if err := app.StopAllProtocols(ctx); err != nil {
+				t.Errorf("%s, %s: stop: %v", c.name, how, err)
+			}
+		}
 	}
 }
