@@ -111,6 +111,28 @@ func TestBasicAuthRealm(t *testing.T) {
 	mustPanic(t, "a realm with a quote", func() { middleware.BasicAuth(middleware.BasicAuthConfig{Realm: `a" b`}) })
 }
 
+func TestAnEmptyConfiguredSecretLetsNobodyIn(t *testing.T) {
+	app := goichi.New(goichi.Config{})
+	ok := func(c *goichi.Context) error { return c.JSON(1) }
+	app.GET("/basic", ok, middleware.BasicAuth(middleware.BasicAuthConfig{Users: map[string]string{"ops": "", "": "", "set": "pw"}}))
+	app.GET("/key", ok, middleware.KeyAuth(middleware.KeyAuthConfig{Keys: []string{""}}))
+	basic := func(s string) string { return "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte(s)) }
+	for _, login := range []string{"ops:", ":", "other:", "set:"} {
+		if a := request(app, "GET", "/basic", "", basic(login)); a.code != 401 {
+			t.Errorf("basic %q: %d, want 401", login, a.code)
+		}
+	}
+	if a := request(app, "GET", "/basic", "", basic("set:pw")); a.code != 200 {
+		t.Errorf("a user with a password: %d, want 200", a.code)
+	}
+	for _, h := range [][]string{nil, {"X-API-Key: "}} {
+		if a := request(app, "GET", "/key", "", h...); a.code != 401 {
+			t.Errorf("key %q: %d, want 401", h, a.code)
+		}
+	}
+	mustPanic(t, "Webhook with an empty secret", func() { middleware.Webhook(middleware.WebhookConfig{Secrets: []string{""}}) })
+}
+
 func TestCSRFTrustedOrigins(t *testing.T) {
 	app := goichi.New(goichi.Config{})
 	app.Use(middleware.CSRF(middleware.CSRFConfig{TrustedOrigins: []string{"https://admin.example.com"}}))
