@@ -54,6 +54,7 @@ Needs Go and Python 3. The checks use loopback ports 3000, 3120-3123, 3130,
 bash run.sh                        # against the goichi version in go.mod
 GOICHI_REF=master bash run.sh      # against goichi master, or any tag or commit
 PROBES=mcphttp bash run.sh         # one set (release, ipv6, mcphttp, errors, panics, cors, session, upload, options, nethttp, pubsub, idempotency, webhook, cachestore, autotls, typed, fuzz)
+SKIP="options pubsub" bash run.sh      # every set but these
 GOICHI_DIR=../goichi bash run.sh   # against a local goichi checkout, before pushing
 REDIS_ADDR=127.0.0.1:6379 PROBES=session bash run.sh   # the session set on Redis too; uses keys under probe:
 PROBES=fuzz FUZZTIME=2m bash run.sh                    # fuzz every target for 2 minutes

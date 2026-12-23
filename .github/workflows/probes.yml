@@ -23,19 +23,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  probes:
+  lint:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    services:
-      redis:
-        image: redis:8.6.10-alpine@sha256:5624857f9a20b7d187dcf8d14b2aa7a5e4bf853ffb8658ceb83b6dfa74d6ab22
-        ports:
-          - 127.0.0.1:6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,15 +57,67 @@ jobs:
       - name: staticcheck
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
 
+  # Each set of probes has a job of its own. The rest set runs whatever the others
+  # do not name, so a new probe in run.sh is never left out.
+  probes:
+    name: probes (${{ matrix.set }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - set: options
+            probes: options
+          - set: autotls, pubsub
+            probes: autotls pubsub
+          - set: rest
+            skip: options autotls pubsub
+    services:
+      redis:
+        image: redis:8.6.10-alpine@sha256:5624857f9a20b7d187dcf8d14b2aa7a5e4bf853ffb8658ceb83b6dfa74d6ab22
+        ports:
+          - 127.0.0.1:6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27'
+          check-latest: true
+          cache: ${{ github.ref == 'refs/heads/master' }}
+
       - name: probes
         env:
           REDIS_ADDR: 127.0.0.1:6379
           GOICHI_REF: ${{ github.event_name == 'schedule' && 'master' || inputs.ref }}
+          PROBES: ${{ matrix.probes }}
+          SKIP: ${{ matrix.skip }}
         run: bash run.sh
 
   race:
+    name: race (${{ matrix.set }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - set: options
+            probes: options
+          - set: autotls, pubsub
+            probes: autotls pubsub
+          - set: ratelimit, shutdown
+            probes: errors shutdown crosstalk ratelimit
+          - set: rest
+            skip: options autotls pubsub errors shutdown crosstalk ratelimit release ipv6 mcphttp
     services:
       redis:
         image: redis:8.6.10-alpine@sha256:5624857f9a20b7d187dcf8d14b2aa7a5e4bf853ffb8658ceb83b6dfa74d6ab22
@@ -102,7 +144,8 @@ jobs:
           REDIS_ADDR: 127.0.0.1:6379
           GOICHI_REF: ${{ github.event_name == 'schedule' && 'master' || inputs.ref }}
           GOFLAGS: -race
-          PROBES: errors panics shutdown http websocket proxy crosstalk logs docs httpclient ratelimit cors session upload options nethttp pubsub idempotency webhook cachestore autotls typed fuzz
+          PROBES: ${{ matrix.probes }}
+          SKIP: ${{ matrix.skip }}
         run: bash run.sh
 
   fuzz:
@@ -139,7 +182,7 @@ jobs:
         run: bash run.sh
 
   report:
-    needs: [probes, race, fuzz]
+    needs: [lint, probes, race, fuzz]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -151,11 +194,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          LINT_RESULT: ${{ needs.lint.result }}
           PROBES_RESULT: ${{ needs.probes.result }}
           RACE_RESULT: ${{ needs.race.result }}
           FUZZ_RESULT: ${{ needs.fuzz.result }}
         run: |
-          summary="probes: $PROBES_RESULT, race detector: $RACE_RESULT, fuzzing: $FUZZ_RESULT"
+          summary="lint: $LINT_RESULT, probes: $PROBES_RESULT, race detector: $RACE_RESULT, fuzzing: $FUZZ_RESULT"
           open=$(gh issue list -R "$REPO" --label probe-failure --state open --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
             gh issue comment "$open" -R "$REPO" --body "Failed again ($summary): $RUN_URL"

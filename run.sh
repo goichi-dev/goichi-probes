@@ -39,6 +39,15 @@ fi
 echo "goichi $(go list -m -f '{{.Version}}{{with .Replace}} => {{.Path}}{{end}}' github.com/goichi-dev/goichi)"
 
 probes="${PROBES:-release ipv6 mcphttp errors panics shutdown http websocket proxy crosstalk logs docs httpclient ratelimit cors session upload options nethttp pubsub idempotency webhook cachestore autotls typed fuzz}"
+kept=""
+for p in $probes; do
+  [[ " ${SKIP:-} " == *" $p "* ]] || kept="$kept $p"
+done
+probes=${kept# }
+if [ -z "$probes" ]; then
+  echo "SKIP leaves no probe to run"
+  exit 2
+fi
 exe=$(go env GOEXE)
 mkdir -p "$work/bin"
 if [[ " $probes " =~ \ (release|ipv6|mcphttp)\  ]]; then
