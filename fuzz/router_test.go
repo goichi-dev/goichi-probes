@@ -39,6 +39,10 @@ func FuzzRouter(f *testing.F) {
 	f.Add("/files/*fp\n/files/:name", "/files/a%2Fb", uint8(3))
 	f.Add("/f/*path\n/f/*rest/x", "/f/a/b", uint8(0))
 	f.Add("/a/:x*y/b\n/a/*z", "/a/q*w/b", uint8(1))
+	f.Add("/o/:id?", "/o/1", uint8(0))
+	f.Add("/o/:id<int>", "/o/x", uint8(0))
+	f.Add("/o/:a-:b", "/o/1-2", uint8(1))
+	f.Add("/o/:user-id\n/a?b/:c", "/o/1", uint8(0))
 	f.Add("/files/*path\n/:name", "/files", uint8(0))
 	f.Add("/files/*path\n/:name", "/files", uint8(1))
 	f.Add("/*", "/", uint8(1))
@@ -61,7 +65,7 @@ func FuzzRouter(f *testing.F) {
 			spec, ok := parseRoute(line, strict)
 			if !ok {
 				if !panics(func() { r.GET(line, func(*goichi.Context) error { return nil }) }) {
-					t.Fatalf("a route whose catch-all is not its last segment was accepted%s", detail("%q", line))
+					t.Fatalf("a route whose catch-all is not its last segment, or whose parameter has the syntax of another router, was accepted%s", detail("%q", line))
 				}
 				continue
 			}
@@ -128,6 +132,9 @@ func tokenize(p string) ([]token, bool) {
 			end := strings.IndexByte(p, '/')
 			if end < 0 {
 				end = len(p)
+			}
+			if strings.ContainsAny(p[1:end], "?+*:<>(){}") {
+				return nil, false
 			}
 			toks = append(toks, token{tokParam, p[1:end]})
 			p = p[end:]
