@@ -233,3 +233,65 @@ func TestCacheInFrontOfAProtocolWithAuth(t *testing.T) {
 		}
 	}
 }
+
+// TestIdempotencyBeforeAuth has Idempotency run before the token is checked, and a
+// token outside the Authorization header.
+func TestIdempotencyBeforeAuth(t *testing.T) {
+	captureLog(t)
+	secret := "0123456789abcdef0123456789abcdef"
+	token := func(sub string) string {
+		claims := jwt.MapClaims{"exp": time.Now().Add(time.Hour).Unix(), "n": sub}
+		s, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(secret))
+		return s
+	}
+	key := "Idempotency-Key: 12345678"
+	for lookup, header := range map[string]string{"header:X-Token": "X-Token: ", "cookie:session": "Cookie: session="} {
+		auth := func(a *goichi.App) { a.SetJWTAuth(middleware.JWTConfig{Secret: secret, TokenLookup: lookup}) }
+		a, b := header+token("a"), header+token("b")
+		for way, use := range map[string]func(*goichi.App, ...goichi.Middleware){
+			"UseAll": func(app *goichi.App, m ...goichi.Middleware) { app.UseAll(m...) },
+			"UseProtocol": func(app *goichi.App, m ...goichi.Middleware) {
+				for _, mw := range m {
+					app.UseProtocol(goichi.MiddlewareAsProtocol(mw))
+				}
+			},
+		} {
+			for _, timeout := range []bool{false, true} {
+				set := func(app *goichi.App) {
+					mws := []goichi.Middleware{middleware.Idempotency(middleware.IdempotencyConfig{})}
+					if timeout {
+						mws = append([]goichi.Middleware{middleware.Timeout(5 * time.Second)}, mws...)
+					}
+					use(app, mws...)
+					auth(app)
+				}
+				for _, name := range []string{"graphql", "mcphttp"} {
+					for _, shared := range []bool{true, false} {
+						s := serve(t, name, shared, set)
+						var got string
+						for _, h := range []string{a, a, b, "X-Nothing: 1", header + "bad"} {
+							code, _ := s.call(t, s.path(), h, key)
+							got += fmt.Sprintf("%s/%d ", code, s.reached.Load())
+						}
+						if got != "200/1 200/1 200/2 401/2 401/2 " {
+							t.Errorf("%s %s shared=%v %s timeout=%v: %s", name, lookup, shared, way, timeout, got)
+						}
+					}
+				}
+			}
+		}
+
+		app := goichi.New(goichi.Config{})
+		auth(app)
+		runs := 0
+		app.Use(middleware.Idempotency(middleware.IdempotencyConfig{}))
+		app.POST("/p", func(c *goichi.Context) error { runs++; return c.Text("ok") })
+		var got string
+		for _, h := range []string{a, a, b, "X-Nothing: 1"} {
+			got += fmt.Sprintf("%d/%d ", request(app, "POST", "/p", "{}", h, key).code, runs)
+		}
+		if got != "200/1 200/1 200/2 401/2 " {
+			t.Errorf("a route, %s: %s", lookup, got)
+		}
+	}
+}
