@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/99designs/gqlgen v0.17.98
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/eclipse/paho.mqtt.golang v1.5.2
 	github.com/goccy/go-json v0.12.0
 	github.com/goichi-dev/goichi v0.25.1-0.20261224025617-c6eea385f89b
