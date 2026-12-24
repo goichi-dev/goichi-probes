@@ -30,27 +30,32 @@ type served struct {
 // serve runs one HTTP protocol of an app, on the app's port or on its own.
 func serve(t *testing.T, name string, shared bool, set func(*goichi.App)) served {
 	t.Helper()
+	return serveReply(t, name, shared, "ok", set)
+}
+
+func serveReply(t *testing.T, name string, shared bool, reply string, set func(*goichi.App), origins ...string) served {
+	t.Helper()
 	s := served{name: name, reached: new(atomic.Int64)}
 	cfg := protocol.ProtocolConfig{Enabled: true, Address: "127.0.0.1", Port: freePort(t)}
 	var h protocol.ProtocolHandler
 	switch name {
 	case "graphql":
 		g := graphql.NewGraphQLServer(graphql.GraphQLConfig{ProtocolConfig: cfg})
-		g.Schema = testSchema{func(context.Context) string { s.reached.Add(1); return "ok" }}
+		g.Schema = testSchema{func(context.Context) string { s.reached.Add(1); return reply }}
 		h = g
 	case "mcphttp":
 		m := mcp.NewMCPServer(mcp.MCPConfig{})
-		if err := m.RegisterTool(&mcp.Tool{Name: "hit", Handler: func(context.Context, map[string]any) (any, error) { s.reached.Add(1); return "ok", nil }}); err != nil {
+		if err := m.RegisterTool(&mcp.Tool{Name: "hit", Handler: func(context.Context, map[string]any) (any, error) { s.reached.Add(1); return reply, nil }}); err != nil {
 			t.Fatal(err)
 		}
-		h = mcp.NewHTTPServer(m, mcp.HTTPConfig{Enabled: true, Address: cfg.Address, Port: cfg.Port})
+		h = mcp.NewHTTPServer(m, mcp.HTTPConfig{Enabled: true, Address: cfg.Address, Port: cfg.Port, AllowedOrigins: origins})
 	case "websocket":
-		w := websocket.NewWebSocketServer(websocket.WebSocketConfig{ProtocolConfig: cfg})
+		w := websocket.NewWebSocketServer(websocket.WebSocketConfig{ProtocolConfig: cfg, AllowedOrigins: origins})
 		w.OnConnect = func(*websocket.WebSocketConn) { s.reached.Add(1) }
 		h = w
 	case "connect":
 		c := grpc.NewConnectServer(grpc.GRPCConfig{ProtocolConfig: cfg})
-		c.Register("/svc/", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { s.reached.Add(1); _, _ = io.WriteString(w, "ok") }))
+		c.Register("/svc/", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { s.reached.Add(1); _, _ = io.WriteString(w, reply) }))
 		h = c
 	}
 	app := goichi.New(goichi.Config{Server: goichi.ServerConfig{EnablePortMultiplexing: shared}})
