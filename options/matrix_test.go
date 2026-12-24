@@ -295,3 +295,35 @@ func TestIdempotencyBeforeAuth(t *testing.T) {
 		}
 	}
 }
+
+// TestIdempotencyWithAPIKeys has two API keys used from one address.
+func TestIdempotencyWithAPIKeys(t *testing.T) {
+	captureLog(t)
+	auth := middleware.KeyAuth(middleware.KeyAuthConfig{Keys: []string{"k1", "k2"}})
+	key := "Idempotency-Key: 12345678"
+	for _, authFirst := range []bool{true, false} {
+		for _, name := range []string{"graphql", "mcphttp", "connect"} {
+			for _, shared := range []bool{true, false} {
+				if name == "connect" && !shared {
+					continue
+				}
+				s := serve(t, name, shared, func(a *goichi.App) {
+					idem := middleware.Idempotency(middleware.IdempotencyConfig{})
+					if authFirst {
+						a.UseAll(auth, idem)
+					} else {
+						a.UseAll(idem, auth)
+					}
+				})
+				var got string
+				for _, h := range []string{"X-API-Key: k1", "X-API-Key: k1", "X-API-Key: k2", "X-Nothing: 1", "Authorization: x"} {
+					code, _ := s.call(t, s.path(), h, key)
+					got += fmt.Sprintf("%s/%d ", code, s.reached.Load())
+				}
+				if got != "200/1 200/1 200/2 401/2 401/2 " {
+					t.Errorf("%s shared=%v auth first=%v: %s", name, shared, authFirst, got)
+				}
+			}
+		}
+	}
+}
