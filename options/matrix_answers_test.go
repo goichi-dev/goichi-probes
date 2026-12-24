@@ -7,6 +7,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/goichi-dev/goichi"
 	"github.com/goichi-dev/goichi/middleware"
+	"github.com/golang-jwt/jwt/v5"
 )
 
 var (
@@ -257,4 +259,123 @@ func TestLoggerInFrontOfEveryProtocol(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestCacheWithAPIKeys has Cache before and after KeyAuth, and a check of the key that
+// goichi knows nothing of.
+func TestCacheWithAPIKeys(t *testing.T) {
+	captureLog(t)
+	own := func(next goichi.Handler) goichi.Handler {
+		return func(c *goichi.Context) error {
+			if k := c.Header("X-API-Key"); k != "k1" && k != "k2" {
+				return c.Status(401).Text("no")
+			}
+			return next(c)
+		}
+	}
+	for guard, auth := range map[string]goichi.Middleware{"KeyAuth": middleware.KeyAuth(middleware.KeyAuthConfig{Keys: []string{"k1", "k2"}}), "own check": own} {
+		for _, authFirst := range []bool{true, false} {
+			cache := middleware.Cache(middleware.CacheConfig{TTL: time.Minute, Methods: []string{"GET", "POST"}})
+			order := []goichi.Middleware{cache, auth}
+			if authFirst {
+				order = []goichi.Middleware{auth, cache}
+			}
+			eachServer(t, func(t *testing.T, name string, shared bool) {
+				if name == "websocket" {
+					return
+				}
+				s := serve(t, name, shared, func(a *goichi.App) { a.UseAll(order...) })
+				var got string
+				for _, h := range []string{"X-API-Key: k1", "X-API-Key: k2", "X-Nothing: 1"} {
+					res, _ := s.send(t, "POST", h)
+					got += fmt.Sprintf("%d/%d ", res.StatusCode, s.reached.Load())
+				}
+				if got != "200/1 200/2 401/2 " {
+					t.Errorf("%s, auth first=%v: %s", guard, authFirst, got)
+				}
+			})
+			app := goichi.New(goichi.Config{})
+			app.Use(order...)
+			runs := 0
+			app.GET("/me", func(c *goichi.Context) error { runs++; return c.Text(c.Header("X-API-Key")) })
+			var got string
+			for _, h := range []string{"X-API-Key: k1", "X-API-Key: k2", "X-Nothing: 1"} {
+				got += fmt.Sprintf("%d/%d ", request(app, "GET", "/me", "", h).code, runs)
+			}
+			if got != "200/1 200/2 401/2 " {
+				t.Errorf("a route, %s, auth first=%v: %s", guard, authFirst, got)
+			}
+		}
+	}
+}
+
+// TestProtocolMiddlewareSharesState has one middleware read what another has set, before and after the handler.
+func TestProtocolMiddlewareSharesState(t *testing.T) {
+	captureLog(t)
+	secret := "0123456789abcdef0123456789abcdef"
+	signed, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": "a", "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte(secret))
+	pass := func(next goichi.Handler) goichi.Handler { return next }
+	eachServer(t, func(t *testing.T, name string, shared bool) {
+		for way, use := range map[string]func(*goichi.App, ...goichi.Middleware){
+			"UseAll": func(a *goichi.App, m ...goichi.Middleware) { a.UseAll(m...) },
+			"UseProtocol": func(a *goichi.App, m ...goichi.Middleware) {
+				for _, mw := range m {
+					a.UseProtocol(goichi.MiddlewareAsProtocol(mw))
+				}
+			},
+			"both": func(a *goichi.App, m ...goichi.Middleware) {
+				a.UseAll(m[0])
+				for _, mw := range m[1:] {
+					a.UseProtocol(goichi.MiddlewareAsProtocol(mw))
+				}
+			},
+		} {
+			for between, mid := range map[string]goichi.Middleware{"nothing": pass, "Timeout": middleware.Timeout(5 * time.Second)} {
+				if name == "websocket" && between == "Timeout" {
+					continue
+				}
+				got := make(chan string, 4)
+				s := serve(t, name, shared, func(a *goichi.App) {
+					use(a, func(next goichi.Handler) goichi.Handler {
+						return func(c *goichi.Context) error {
+							c.Set("user", "u1")
+							err := next(c)
+							got <- fmt.Sprintf("outer %v %v", c.Get("inner"), c.Private())
+							return err
+						}
+					}, middleware.JWT(middleware.JWTConfig{Secret: secret}), mid, func(next goichi.Handler) goichi.Handler {
+						return func(c *goichi.Context) error {
+							got <- fmt.Sprintf("inner %v %v %v", c.Get("user"), c.JWT()["sub"], c.Private())
+							c.Set("inner", "i1")
+							return next(c)
+						}
+					})
+				})
+				s.send(t, s.does(), "Authorization: Bearer "+signed)
+				time.Sleep(20 * time.Millisecond)
+				if all := <-got + ", " + <-got; all != "inner u1 a true, outer i1 true" {
+					t.Errorf("%s with %s between: %s", way, between, all)
+				}
+			}
+		}
+	})
+}
+
+// TestCacheOfGraphQLByGET has Cache as it comes, with KeyAuth.
+func TestCacheOfGraphQLByGET(t *testing.T) {
+	captureLog(t)
+	for _, shared := range []bool{true, false} {
+		s := serve(t, "graphql", shared, func(a *goichi.App) {
+			a.UseAll(middleware.Cache(middleware.CacheConfig{}), middleware.KeyAuth(middleware.KeyAuthConfig{Keys: []string{"k1"}, Header: "X-Partner-Key"}))
+		})
+		var got string
+		for _, h := range []string{"X-Partner-Key: k1", "X-Nothing: 1"} {
+			raw := "GET /graphql?query=%7Bv%7D HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\n" + h + "\r\n\r\n"
+			line, _, _ := strings.Cut(exchange(t, s.addr, raw, 400*time.Millisecond), "\r\n")
+			got += fmt.Sprintf("%s/%d ", line, s.reached.Load())
+		}
+		if got != "HTTP/1.1 200 OK/1 HTTP/1.1 401 Unauthorized/1 " {
+			t.Errorf("shared=%v: %s", shared, got)
+		}
+	}
 }
