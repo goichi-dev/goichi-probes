@@ -148,10 +148,37 @@ jobs:
           SKIP: ${{ matrix.skip }}
         run: bash run.sh
 
-  fuzz:
+  # Every fuzz target has a job and a corpus of its own. The targets are found in the
+  # sources, so a new one needs no entry here. GitHub runs 20 jobs of the
+  # organization at once, and 8 run above.
+  fuzz-targets:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      names: ${{ steps.find.outputs.names }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: find the fuzz targets
+        id: find
+        run: |
+          names=$(grep -hoE '^func Fuzz\w+' fuzz/*_test.go | cut -d' ' -f2 | jq -Rnc '[inputs]')
+          echo "$names"
+          echo "names=$names" >> "$GITHUB_OUTPUT"
+
+  fuzz:
+    name: fuzz (${{ matrix.target }})
+    needs: fuzz-targets
+    runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        target: ${{ fromJSON(needs.fuzz-targets.outputs.names) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -171,14 +198,17 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.corpus.outputs.dir }}
-          key: fuzz-corpus-${{ github.run_id }}
-          restore-keys: fuzz-corpus-
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: |
+            fuzz-corpus-${{ matrix.target }}-
+            fuzz-corpus-
 
       - name: fuzz
         env:
           GOICHI_REF: ${{ github.event_name == 'schedule' && 'master' || inputs.ref }}
           FUZZTIME: ${{ inputs.fuzztime || '3m' }}
           PROBES: fuzz
+          FUZZ: ${{ matrix.target }}
         run: bash run.sh
 
   report:
