@@ -330,24 +330,28 @@ func TestRedisSharesKeysBetweenInstances(t *testing.T) {
 
 // lateStore does what it is asked, but takes its time. The one asking waits for
 // it to the end, as go-redis does unless told to keep to the context, or gives up
-// when the context ends, which does not take back what it asked for.
+// when the context ends, or loses the connection at once: neither takes back what
+// it asked for.
 type lateStore struct {
-	givesUp bool
-	lag     atomic.Int64
-	mu      sync.Mutex
-	keys    map[string]string
+	how  string
+	lag  atomic.Int64
+	mu   sync.Mutex
+	keys map[string]string
 }
 
 func (l *lateStore) do(ctx context.Context, f func()) error {
-	done := make(chan struct{})
+	done, lag := make(chan struct{}), time.Duration(l.lag.Load())
+	lost := l.how == "loses the connection" && lag > 0
 	go func() {
 		defer close(done)
-		time.Sleep(time.Duration(l.lag.Load()))
+		if !lost {
+			time.Sleep(lag)
+		}
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		f()
 	}()
-	if l.givesUp {
+	if l.how == "gives up" {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
@@ -356,6 +360,9 @@ func (l *lateStore) do(ctx context.Context, f func()) error {
 		}
 	}
 	<-done
+	if lost {
+		return io.ErrUnexpectedEOF
+	}
 	return nil
 }
 
@@ -389,20 +396,34 @@ func (l *lateStore) Release(ctx context.Context, key, token string) error {
 // A request answered 503 since the store was late did not run, so its key must
 // not stay reserved: the client was told to come back.
 func TestAKeyReservedTooLateIsFree(t *testing.T) {
-	for _, givesUp := range []bool{false, true} {
-		store := &lateStore{keys: map[string]string{}, givesUp: givesUp}
+	for _, how := range []string{"waits", "gives up", "loses the connection"} {
+		store := &lateStore{keys: map[string]string{}, how: how}
 		r := newRig(t, middleware.IdempotencyConfig{Store: store, StoreTimeout: 50 * time.Millisecond})
 		store.lag.Store(int64(300 * time.Millisecond))
 		start := time.Now()
 		if s, _, h := r.do(t, "POST", "/pay", "k", "", "", nil); s != 503 || h.Get("Retry-After") != "1" || r.calls.Load() != 0 {
-			t.Errorf("givesUp=%v: the store took 300ms, StoreTimeout is 50ms: %d after %v, the handler ran %d times", givesUp, s, time.Since(start), r.calls.Load())
+			t.Errorf("a store that %s took 300ms, StoreTimeout is 50ms: %d after %v, the handler ran %d times", how, s, time.Since(start), r.calls.Load())
 			continue
 		}
 		time.Sleep(time.Second)
 		store.lag.Store(0)
 		if s, b, _ := r.do(t, "POST", "/pay", "k", "", "", nil); s != 201 {
-			t.Errorf("givesUp=%v: the retry after a second got %d %s", givesUp, s, b)
+			t.Errorf("a store that %s: the retry after a second got %d %s", how, s, b)
 		}
+	}
+}
+
+type panicStore struct{ junkStore }
+
+func (panicStore) Reserve(context.Context, string, string, time.Duration) ([]byte, bool, error) {
+	panic("store")
+}
+
+// The store is called on a goroutine of its own, where a panic would end the process.
+func TestAStoreThatPanicsIsOneThatFailed(t *testing.T) {
+	r := newRig(t, middleware.IdempotencyConfig{Store: panicStore{}})
+	if s, b, _ := r.do(t, "POST", "/pay", "k", "", "", nil); s != 503 || r.calls.Load() != 0 {
+		t.Fatalf("with a store that panics: %d %s, the handler ran %d times", s, b, r.calls.Load())
 	}
 }
 

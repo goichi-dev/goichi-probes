@@ -196,3 +196,30 @@ func TestTimeoutInFrontOfMCPEndsTheTool(t *testing.T) {
 		}
 	}
 }
+
+// A client that asks over TCP and never reads the answers is dropped after Timeout, as one
+// that says nothing is. It needs no token for it: each of its requests is refused.
+func TestMCPClientThatNeverReadsIsDropped(t *testing.T) {
+	captureLog(t)
+	port := freePort(t)
+	c, err := net.Dial("tcp", run(t, mcp.NewMCPServer(mcp.MCPConfig{ProtocolConfig: on(port), Timeout: 1, RequireAuth: true}), port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	// An answer repeats the ID of its request: together far more than a connection buffers.
+	const requests, size = 200, 900_000
+	request := fmt.Sprintf(`{"jsonrpc":"2.0","id":%q,"method":"ping"}`+"\n", strings.Repeat("x", size))
+	go func() {
+		for range requests {
+			if _, err := io.WriteString(c, request); err != nil {
+				return
+			}
+		}
+	}()
+	time.Sleep(3 * time.Second)
+	_ = c.SetReadDeadline(time.Now().Add(15 * time.Second))
+	if n, err := io.Copy(io.Discard, c); n > requests*size/2 {
+		t.Errorf("a client that read nothing for 3 seconds, with a Timeout of one, still got %d MB of answers, then %v", n/1_000_000, err)
+	}
+}

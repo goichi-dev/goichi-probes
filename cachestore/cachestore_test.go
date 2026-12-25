@@ -238,6 +238,22 @@ func TestTheRestOfAStoreStartsWhenItFailed(t *testing.T) {
 	}
 }
 
+type panicStore struct{}
+
+func (panicStore) Get(context.Context, string) ([]byte, error)              { panic("store") }
+func (panicStore) Set(context.Context, string, []byte, time.Duration) error { panic("store") }
+
+// The store is called on a goroutine of its own, where a panic would end the process.
+func TestAStoreThatPanicsIsOneThatFailed(t *testing.T) {
+	var runs atomic.Int64
+	app := newInstance(middleware.CacheConfig{Store: panicStore{}, TTL: time.Minute}, &runs)
+	for _, want := range []string{"run 1 /price", "run 2 /price"} {
+		if got, _ := app.get(t, "/price", nil); got != want {
+			t.Fatalf("with a store that panics: %q, not %q", got, want)
+		}
+	}
+}
+
 func TestStoredValuesAreCheckedBeforeUse(t *testing.T) {
 	store := newMem()
 	var runs atomic.Int64
