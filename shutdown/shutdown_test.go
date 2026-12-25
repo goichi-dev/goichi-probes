@@ -305,8 +305,14 @@ func TestShutdownRacesListen(t *testing.T) {
 		go func() { done <- app.Listen(addr) }()
 		time.Sleep(time.Duration(i) * 50 * time.Microsecond)
 		var wg sync.WaitGroup
-		for range 5 {
+		for n := range 5 {
 			wg.Go(func() {
+				if n%2 == 0 {
+					if err := app.Stop(); err != nil {
+						t.Errorf("Stop: %v", err)
+					}
+					return
+				}
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 				defer cancel()
 				if err := app.Shutdown(ctx); err != nil {
