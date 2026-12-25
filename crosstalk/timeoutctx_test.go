@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -72,6 +74,54 @@ func TestTimeoutKeepsTheCause(t *testing.T) {
 			}
 			cancel()
 			stop()
+		}
+	}
+}
+
+// A handler learns from its context that its time is up and may return at once.
+// The client gets the 503 all the same, however close the race.
+func TestOnlyTheTimeoutAnswersWhenTheTimeIsUp(t *testing.T) {
+	stopped := errors.New("stopped by its context")
+	for name, handler := range map[string]goichi.Handler{
+		"waits for its context": func(c *goichi.Context) error {
+			<-c.Context().Done()
+			return stopped
+		},
+		"waits for a context made from it": func(c *goichi.Context) error {
+			ctx, cancel := context.WithTimeout(c.Context(), time.Minute)
+			defer cancel()
+			<-ctx.Done()
+			return stopped
+		},
+		"waits and answers": func(c *goichi.Context) error {
+			<-c.Context().Done()
+			return c.Text("too late")
+		},
+	} {
+		for layers := 1; layers <= 2; layers++ {
+			h := handler
+			for range layers {
+				h = middleware.Timeout(2 * time.Millisecond)(h)
+			}
+			var wrong atomic.Int64
+			var wg sync.WaitGroup
+			for range 200 {
+				wg.Go(func() {
+					for range 100 {
+						rc := new(fasthttp.RequestCtx)
+						rc.Init(new(fasthttp.Request), nil, nil)
+						c := &goichi.Context{RequestCtx: rc}
+						c.SetContext(context.Background())
+						if err := h(c); err != nil || rc.Response.StatusCode() != 503 {
+							wrong.Add(1)
+						}
+					}
+				})
+			}
+			wg.Wait()
+			if n := wrong.Load(); n != 0 {
+				t.Errorf("a handler that %s, %d Timeouts: %d of 20000 requests got its answer, not the 503", name, layers, n)
+			}
 		}
 	}
 }
