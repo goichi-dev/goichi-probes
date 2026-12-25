@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
 	"os"
@@ -549,6 +550,9 @@ func TestStreamsBehindTimeout(t *testing.T) {
 	if err := os.WriteFile(dir+"/big.bin", big, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// On Windows the first lookup of a file type in a process reads the registry, which
+	// can take longer than the Timeout below.
+	mime.TypeByExtension(".bin")
 	late, ended := closing{strings.NewReader("late"), make(chan struct{})}, make(chan struct{})
 	app := goichi.New()
 	app.Use(middleware.Timeout(150 * time.Millisecond))
