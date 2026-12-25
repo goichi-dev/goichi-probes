@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -198,6 +199,58 @@ func TestAStoreThatIsDownOrSlowSlowsNothing(t *testing.T) {
 	app.get(t, "/price", nil)
 	if _, hit := app.get(t, "/price", nil); hit != "HIT" {
 		t.Fatal("the cache did not come back with the store")
+	}
+}
+
+// go-redis keeps to the deadline of a context only when told to, and the README
+// does not tell it: a Redis that accepts the connection and then hangs slows
+// nothing all the same.
+func TestARedisThatHangsSlowsNothing(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	rdb := redis.NewClient(&redis.Options{Addr: ln.Addr().String()})
+	defer rdb.Close()
+	var runs atomic.Int64
+	app := newInstance(middleware.CacheConfig{Store: rediscache.New(rdb), TTL: time.Minute}, &runs)
+	start := time.Now()
+	if got, _ := app.get(t, "/price", nil); got != "run 1 /price" {
+		t.Fatalf("with Redis hanging: %q", got)
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("a request took %v with Redis hanging, StoreTimeout is 100ms", d)
+	}
+}
+
+// A store that did not answer is left alone for a second, counted from then on.
+func TestTheRestOfAStoreStartsWhenItFailed(t *testing.T) {
+	slow := newMem()
+	slow.delay = 5 * time.Second
+	var runs atomic.Int64
+	app := newInstance(middleware.CacheConfig{Store: slow, TTL: time.Minute, StoreTimeout: 1200 * time.Millisecond}, &runs)
+	app.get(t, "/price", nil)
+	start := time.Now()
+	app.get(t, "/price", nil)
+	if d := time.Since(start); d > 500*time.Millisecond || slow.calls.Load() != 1 {
+		t.Fatalf("the request after the one that found the store hanging took %v, the store was called %d times", d, slow.calls.Load())
+	}
+}
+
+type panicStore struct{}
+
+func (panicStore) Get(context.Context, string) ([]byte, error)              { panic("store") }
+func (panicStore) Set(context.Context, string, []byte, time.Duration) error { panic("store") }
+
+// The store is called on a goroutine of its own, where a panic would end the process.
+func TestAStoreThatPanicsIsOneThatFailed(t *testing.T) {
+	var runs atomic.Int64
+	app := newInstance(middleware.CacheConfig{Store: panicStore{}, TTL: time.Minute}, &runs)
+	for _, want := range []string{"run 1 /price", "run 2 /price"} {
+		if got, _ := app.get(t, "/price", nil); got != want {
+			t.Fatalf("with a store that panics: %q, not %q", got, want)
+		}
 	}
 }
 
