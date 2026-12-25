@@ -328,6 +328,84 @@ func TestRedisSharesKeysBetweenInstances(t *testing.T) {
 	}
 }
 
+// lateStore does what it is asked, but takes its time. The one asking waits for
+// it to the end, as go-redis does unless told to keep to the context, or gives up
+// when the context ends, which does not take back what it asked for.
+type lateStore struct {
+	givesUp bool
+	lag     atomic.Int64
+	mu      sync.Mutex
+	keys    map[string]string
+}
+
+func (l *lateStore) do(ctx context.Context, f func()) error {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		time.Sleep(time.Duration(l.lag.Load()))
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		f()
+	}()
+	if l.givesUp {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-done:
+			return nil
+		}
+	}
+	<-done
+	return nil
+}
+
+func (l *lateStore) Reserve(ctx context.Context, key, token string, _ time.Duration) ([]byte, bool, error) {
+	held := make(chan bool, 1)
+	err := l.do(ctx, func() {
+		_, busy := l.keys[key]
+		if !busy {
+			l.keys[key] = token
+		}
+		held <- busy
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	return nil, <-held, nil
+}
+
+func (l *lateStore) Save(ctx context.Context, _, _ string, _ []byte, _ time.Duration) error {
+	return l.do(ctx, func() {})
+}
+
+func (l *lateStore) Release(ctx context.Context, key, token string) error {
+	return l.do(ctx, func() {
+		if l.keys[key] == token {
+			delete(l.keys, key)
+		}
+	})
+}
+
+// A request answered 503 since the store was late did not run, so its key must
+// not stay reserved: the client was told to come back.
+func TestAKeyReservedTooLateIsFree(t *testing.T) {
+	for _, givesUp := range []bool{false, true} {
+		store := &lateStore{keys: map[string]string{}, givesUp: givesUp}
+		r := newRig(t, middleware.IdempotencyConfig{Store: store, StoreTimeout: 50 * time.Millisecond})
+		store.lag.Store(int64(300 * time.Millisecond))
+		start := time.Now()
+		if s, _, h := r.do(t, "POST", "/pay", "k", "", "", nil); s != 503 || h.Get("Retry-After") != "1" || r.calls.Load() != 0 {
+			t.Errorf("givesUp=%v: the store took 300ms, StoreTimeout is 50ms: %d after %v, the handler ran %d times", givesUp, s, time.Since(start), r.calls.Load())
+			continue
+		}
+		time.Sleep(time.Second)
+		store.lag.Store(0)
+		if s, b, _ := r.do(t, "POST", "/pay", "k", "", "", nil); s != 201 {
+			t.Errorf("givesUp=%v: the retry after a second got %d %s", givesUp, s, b)
+		}
+	}
+}
+
 type junkStore struct{ answer []byte }
 
 func (j junkStore) Reserve(context.Context, string, string, time.Duration) ([]byte, bool, error) {
