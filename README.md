@@ -77,10 +77,10 @@ deleted.
 - The Go sets run a second time with the race detector, every night and on every
   push and pull request.
 - Every night each fuzz target also runs for three minutes against goichi
-  `master`, in a job of its own, continuing from the corpus of its last run that
-  passed, which is kept in the Actions cache. A failure opens or comments on the same
-  issue. Run logs are public, so a failure there does not show the input: rerun that
-  target locally (`FUZZ=<target>` above) to find it.
+  `master`, two of them in each job, continuing from the corpus of the last run of
+  that job that passed, which is kept in the Actions cache. A failure opens or
+  comments on the same issue. Run logs are public, so a failure there does not show
+  the input: rerun that target locally (`FUZZ=<target>` above) to find it.
 - **Run workflow** on the Probes workflow takes any goichi tag, branch or commit,
   for checking a commit before it is tagged, and how long to fuzz each target.
 - Pushes and pull requests here run against the version pinned in `go.mod`, with

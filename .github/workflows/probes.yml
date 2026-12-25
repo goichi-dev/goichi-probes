@@ -51,6 +51,11 @@ jobs:
           go mod tidy
           git diff --exit-code -- go.mod go.sum
 
+      - name: every fuzz target has a job
+        run: |
+          diff <(grep -hoE '^func Fuzz\w+' fuzz/*_test.go | cut -d' ' -f2 | sort) \
+            <(sed -n 's/^ *targets: //p' .github/workflows/probes.yml | tr ' ' '\n' | sort)
+
       - name: vet
         run: go vet ./...
 
@@ -148,37 +153,35 @@ jobs:
           SKIP: ${{ matrix.skip }}
         run: bash run.sh
 
-  # Every fuzz target has a job and a corpus of its own. The targets are found in the
-  # sources, so a new one needs no entry here. GitHub runs 20 jobs of the
-  # organization at once, and 8 run above.
-  fuzz-targets:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      names: ${{ steps.find.outputs.names }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: find the fuzz targets
-        id: find
-        run: |
-          names=$(grep -hoE '^func Fuzz\w+' fuzz/*_test.go | cut -d' ' -f2 | jq -Rnc '[inputs]')
-          echo "$names"
-          echo "names=$names" >> "$GITHUB_OUTPUT"
-
+  # Two targets in each job, so that all end together, and nine jobs, so that none
+  # waits: GitHub runs 20 of the organization at once, and 8 run above. Lint fails when a
+  # target is missing here. Leave a target in its part, where its corpus is.
   fuzz:
-    name: fuzz (${{ matrix.target }})
-    needs: fuzz-targets
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
-      max-parallel: 10
       matrix:
-        target: ${{ fromJSON(needs.fuzz-targets.outputs.names) }}
+        include:
+          - part: 1
+            targets: FuzzAllowedHosts FuzzAutotlsHTTP
+          - part: 2
+            targets: FuzzBind FuzzCacheStoreValue
+          - part: 3
+            targets: FuzzClientIP FuzzFiles
+          - part: 4
+            targets: FuzzIdempotencyKey FuzzJWT
+          - part: 5
+            targets: FuzzMCPHTTP FuzzPubSub
+          - part: 6
+            targets: FuzzRedirect FuzzRedirectExternal
+          - part: 7
+            targets: FuzzRouter FuzzSSE
+          - part: 8
+            targets: FuzzSetCookie FuzzTypedBind
+          - part: 9
+            targets: FuzzWebhook FuzzWrapHTTP
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -198,9 +201,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.corpus.outputs.dir }}
-          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          key: fuzz-corpus-${{ matrix.part }}-${{ github.run_id }}
           restore-keys: |
-            fuzz-corpus-${{ matrix.target }}-
+            fuzz-corpus-${{ matrix.part }}-
             fuzz-corpus-
 
       - name: fuzz
@@ -208,7 +211,7 @@ jobs:
           GOICHI_REF: ${{ github.event_name == 'schedule' && 'master' || inputs.ref }}
           FUZZTIME: ${{ inputs.fuzztime || '3m' }}
           PROBES: fuzz
-          FUZZ: ${{ matrix.target }}
+          FUZZ: ${{ matrix.targets }}
         run: bash run.sh
 
   report:
