@@ -149,14 +149,14 @@ func line(t *testing.T, r *bufio.Reader) string {
 	}
 }
 
-func quiet(t *testing.T) *bytes.Buffer {
+func quiet(t *testing.T) (logged func() string) {
 	t.Helper()
 	b := new(bytes.Buffer)
 	var mu sync.Mutex
 	old := log.Writer()
 	log.SetOutput(writer(func(p []byte) (int, error) { mu.Lock(); defer mu.Unlock(); return b.Write(p) }))
 	t.Cleanup(func() { log.SetOutput(old) })
-	return b
+	return func() string { mu.Lock(); defer mu.Unlock(); return b.String() }
 }
 
 type writer func([]byte) (int, error)
@@ -365,8 +365,8 @@ func TestASilentUpstreamIsGivenUp(t *testing.T) {
 		t.Fatalf("ended after %v with %v", d, err)
 	}
 	u.ends(t, 0)
-	if !strings.Contains(logged.String(), "broke off") {
-		t.Fatalf("nothing in the log: %q", logged.String())
+	if !strings.Contains(logged(), "broke off") {
+		t.Fatalf("nothing in the log: %q", logged())
 	}
 }
 
