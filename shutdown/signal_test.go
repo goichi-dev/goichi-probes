@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -24,6 +25,7 @@ import (
 const (
 	caseEnv = "SHUTDOWN_CASE"
 	portEnv = "SHUTDOWN_PORT"
+	stopEnv = "SHUTDOWN_STOP"
 
 	workTime = 800 * time.Millisecond
 )
@@ -36,6 +38,16 @@ func TestMain(m *testing.M) {
 	app := goichi.New(goichi.Config{Server: goichi.ServerConfig{Multiprocess: mode == "children", NumChildren: 2}})
 	app.OnShutdown(func() { fmt.Println("HOOK", os.Getpid()) })
 	app.GET("/ok", func(c *goichi.Context) error { return c.JSON("ok") })
+	app.GET("/stop", func(c *goichi.Context) error {
+		go func() { _ = app.Stop() }()
+		return c.JSON(os.Getpid())
+	})
+	if os.Getenv(stopEnv) != "" && app.IsMaster() {
+		go func() {
+			_, _ = io.Copy(io.Discard, os.Stdin)
+			_ = app.Stop()
+		}()
+	}
 	work := func(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
@@ -69,12 +81,24 @@ func TestMain(m *testing.M) {
 	os.Exit(0)
 }
 
+// The process that was started ends every process it started, told to by a signal or by
+// Stop in its own code, which it calls here when its standard input is closed.
 func TestSignalStopsEveryProcess(t *testing.T) {
-	for mode, processes := range map[string]int{"single": 1, "children": 3} {
-		t.Run(mode, func(t *testing.T) {
+	for _, tt := range []struct {
+		mode      string
+		processes int
+		signal    bool
+	}{{"single", 1, true}, {"children", 3, true}, {"single", 1, false}, {"children", 3, false}} {
+		processes := tt.processes
+		t.Run(fmt.Sprintf("%s signal=%v", tt.mode, tt.signal), func(t *testing.T) {
 			port := freePort(t)
 			cmd := exec.Command(os.Args[0])
-			cmd.Env = append(os.Environ(), caseEnv+"="+mode, portEnv+"="+strconv.Itoa(port))
+			cmd.Env = append(os.Environ(), caseEnv+"="+tt.mode, portEnv+"="+strconv.Itoa(port), stopEnv+"=1")
+			in, err := cmd.StdinPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer in.Close()
 			out, err := cmd.StdoutPipe()
 			if err != nil {
 				t.Fatal(err)
@@ -97,7 +121,9 @@ func TestSignalStopsEveryProcess(t *testing.T) {
 			})
 			reachable(t, net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 			time.Sleep(200 * time.Millisecond)
-			if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+			if !tt.signal {
+				_ = in.Close()
+			} else if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 				t.Fatal(err)
 			}
 			hooks := 0
@@ -121,6 +147,65 @@ func TestSignalStopsEveryProcess(t *testing.T) {
 				t.Error("the port is still open")
 			}
 		})
+	}
+}
+
+// Stop in a handler ends the process that runs it, and the first process starts
+// another: the README sends whoever wants to stop them all to the first one.
+func TestStopInAChildReplacesIt(t *testing.T) {
+	port := freePort(t)
+	cmd := exec.Command(os.Args[0])
+	cmd.Env = append(os.Environ(), caseEnv+"=children", portEnv+"="+strconv.Itoa(port))
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	lines := bufio.NewScanner(out)
+	var pids []int
+	started := func(n int) {
+		for len(pids) < n && lines.Scan() {
+			if s, ok := strings.CutPrefix(lines.Text(), "PID "); ok {
+				pid, _ := strconv.Atoi(s)
+				pids = append(pids, pid)
+			}
+		}
+	}
+	started(3)
+	t.Cleanup(func() {
+		for _, pid := range pids {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+	})
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	reachable(t, addr)
+	time.Sleep(200 * time.Millisecond)
+	if got := get(addr, "/stop"); got != 200 {
+		t.Errorf("the client that asked for the stop got %d, want 200", got)
+	}
+	started(4)
+	if len(pids) != 4 {
+		t.Fatal("no process took the place of the one that stopped")
+	}
+	reachable(t, addr)
+	time.Sleep(200 * time.Millisecond)
+	if got := get(addr, "/ok"); got != 200 {
+		t.Errorf("after one process was replaced a request got %d", got)
+	}
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	for lines.Scan() {
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Errorf("the process ended with %v", err)
+	}
+	for _, pid := range pids {
+		if syscall.Kill(pid, 0) == nil {
+			t.Errorf("process %d is still running", pid)
+		}
 	}
 }
 

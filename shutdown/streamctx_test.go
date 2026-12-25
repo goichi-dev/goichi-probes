@@ -3,6 +3,7 @@ package shutdown
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/goichi-dev/goichi"
+	"github.com/goichi-dev/goichi/middleware"
 )
 
 // A stream that keeps only the Done channel of its context must still be told
@@ -98,5 +100,52 @@ func TestStreamAndHijackContextsEnd(t *testing.T) {
 		case <-time.After(2 * time.Second):
 			t.Errorf("the context of %s did not end when it was done", name)
 		}
+	}
+}
+
+// An event stream must hear of the shutdown through any number of Timeouts, one
+// for the app and one for the route say, or Shutdown waits until its time is up.
+func TestShutdownEndsEventStreamsBehindTimeouts(t *testing.T) {
+	for layers := range 4 {
+		t.Run(fmt.Sprintf("%d", layers), func(t *testing.T) {
+			t.Parallel()
+			open := make(chan struct{}, 1)
+			told := make(chan struct{})
+			s := start(t, goichi.ServerConfig{}, func(app *goichi.App) {
+				var limits []goichi.Middleware
+				for range layers {
+					limits = append(limits, middleware.Timeout(time.Minute))
+				}
+				app.GET("/events", func(c *goichi.Context) error {
+					return c.SSE(func(s *goichi.SSEStream) error {
+						_ = s.Send(goichi.SSEEvent{Data: "a"})
+						open <- struct{}{}
+						<-s.Done()
+						close(told)
+						return nil
+					})
+				}, limits...)
+			})
+			go func() {
+				res, err := http.Get("http://" + s.addr + "/events")
+				if err != nil {
+					return
+				}
+				_, _ = io.Copy(io.Discard, res.Body)
+				_ = res.Body.Close()
+			}()
+			<-open
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			begin := time.Now()
+			if err := s.Shutdown(ctx); err != nil {
+				t.Errorf("Shutdown: %v after %v", err, time.Since(begin).Round(time.Millisecond))
+			}
+			select {
+			case <-told:
+			default:
+				t.Error("the stream was not told of the shutdown")
+			}
+		})
 	}
 }
