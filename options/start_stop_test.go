@@ -99,6 +99,48 @@ func TestStartTwiceAtOnce(t *testing.T) {
 	}
 }
 
+// Whatever the protocol, two calls of Start at once report no error and leave it serving, also
+// on a listener it was given.
+func TestStartTwiceAtOnceOnEveryProtocol(t *testing.T) {
+	captureLog(t)
+	for _, name := range protocolNames {
+		for _, given := range []bool{false, true} {
+			failed, down := 0, 0
+			for range 10 {
+				port := freePort(t)
+				h, addr := newProtocol(t, name, on(port)), local(port)
+				if given {
+					ln, err := net.Listen("tcp", "127.0.0.1:0")
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer ln.Close()
+					h.SetListener(ln)
+					addr = ln.Addr().String()
+				}
+				begin, errs := make(chan struct{}), make(chan error)
+				for range 2 {
+					go func() {
+						<-begin
+						errs <- h.Start(context.Background())
+					}()
+				}
+				close(begin)
+				if errors.Join(<-errs, <-errs) != nil {
+					failed++
+				}
+				if !talks(t, name, addr, nil) {
+					down++
+				}
+				_ = stopWithin(h, time.Second)
+			}
+			if failed+down > 0 {
+				t.Errorf("%s, given a listener: %v: after two calls of Start at once one had failed %d times of 10, and nothing served %d times", name, given, failed, down)
+			}
+		}
+	}
+}
+
 // A client that connects to raw MCP just before Stop is not served after it.
 func TestStopEndsEveryMCPClient(t *testing.T) {
 	captureLog(t)
