@@ -4,7 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"log"
+	"net"
 	"net/http"
+	"net/http/httptest"
+	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -12,6 +17,7 @@ import (
 	"time"
 
 	"github.com/goichi-dev/goichi"
+	"github.com/goichi-dev/goichi/httpclient"
 	"github.com/goichi-dev/goichi/middleware"
 	"github.com/valyala/fasthttp"
 )
@@ -78,7 +84,8 @@ func TestTimeoutKeepsTheCause(t *testing.T) {
 	}
 }
 
-// A handler learns from its context that its time is up and may return at once.
+// A handler learns from its context that its time is up, or watches the deadline
+// itself, as a connection does that was given it. It may return at that very moment.
 // The client gets the 503 all the same, however close the race.
 func TestOnlyTheTimeoutAnswersWhenTheTimeIsUp(t *testing.T) {
 	stopped := errors.New("stopped by its context")
@@ -96,6 +103,20 @@ func TestOnlyTheTimeoutAnswersWhenTheTimeIsUp(t *testing.T) {
 		"waits and answers": func(c *goichi.Context) error {
 			<-c.Context().Done()
 			return c.Text("too late")
+		},
+		"gives a connection the deadline": func(c *goichi.Context) error {
+			near, far := net.Pipe()
+			defer near.Close()
+			defer far.Close()
+			deadline, _ := c.Context().Deadline()
+			_ = near.SetReadDeadline(deadline)
+			_, err := near.Read(make([]byte, 1))
+			return err
+		},
+		"sleeps until the deadline": func(c *goichi.Context) error {
+			deadline, _ := c.Context().Deadline()
+			time.Sleep(time.Until(deadline))
+			return stopped
 		},
 	} {
 		for layers := 1; layers <= 2; layers++ {
@@ -123,6 +144,67 @@ func TestOnlyTheTimeoutAnswersWhenTheTimeIsUp(t *testing.T) {
 				t.Errorf("a handler that %s, %d Timeouts: %d of 20000 requests got its answer, not the 503", name, layers, n)
 			}
 		}
+	}
+}
+
+func TestARequestUpstreamEndsWithTheTimeout(t *testing.T) {
+	log.SetOutput(io.Discard)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	silent := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	defer silent.Close()
+	for _, http2 := range []bool{false, true} {
+		client := httpclient.New(httpclient.Config{AllowNetworks: []string{"127.0.0.1/32"}, HTTP2: http2})
+		app := goichi.New()
+		app.Use(middleware.Timeout(25 * time.Millisecond))
+		app.GET("/", func(c *goichi.Context) error {
+			_, err := client.Get(c.Context(), silent.URL)
+			return err
+		})
+		var wrong atomic.Int64
+		var wg sync.WaitGroup
+		for range 20 {
+			wg.Go(func() {
+				for range 20 {
+					req, _ := http.NewRequest("GET", "/", nil)
+					if res, err := app.Test(req); err != nil || res.StatusCode != 503 {
+						wrong.Add(1)
+					}
+				}
+			})
+		}
+		wg.Wait()
+		client.CloseIdle()
+		if n := wrong.Load(); n != 0 {
+			t.Errorf("httpclient, HTTP2 %v: %d of 400 requests got its error, not the 503", http2, n)
+		}
+	}
+}
+
+// The clock of a synctest bubble stands still while anybody works, so the last
+// moment can be met exactly.
+func TestTheLastMomentOfATimeout(t *testing.T) {
+	const limit = time.Second
+	for _, tc := range []struct {
+		work time.Duration
+		want int
+	}{{limit - 1, 200}, {limit, 503}, {limit + 1, 503}, {0, 200}} {
+		synctest.Test(t, func(t *testing.T) {
+			h := middleware.Timeout(limit)(func(c *goichi.Context) error {
+				time.Sleep(tc.work)
+				return c.Text("done")
+			})
+			for range 300 {
+				rc := new(fasthttp.RequestCtx)
+				rc.Init(new(fasthttp.Request), nil, nil)
+				c := &goichi.Context{RequestCtx: rc}
+				c.SetContext(context.Background())
+				if err := h(c); err != nil || rc.Response.StatusCode() != tc.want {
+					t.Errorf("%v of work within %v: %d, %v, want %d", tc.work, limit, rc.Response.StatusCode(), err, tc.want)
+					break
+				}
+			}
+			time.Sleep(limit) // for the last handler
+		})
 	}
 }
 
