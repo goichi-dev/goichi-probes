@@ -104,7 +104,7 @@ for p in $probes; do
   elif [ "$p" = websocket ]; then
     go test -count=1 ./wsroute ./wsserver || status=1
   elif [ "$p" = proxy ]; then
-    go test -count=1 ./proxypath ./proxyselect ./wsproxy || status=1
+    go test -count=1 ./proxypath ./proxyselect ./proxystream ./wsproxy || status=1
   elif [ "$p" = errors ]; then
     go test -count=1 ./errorflow || status=1
   else
