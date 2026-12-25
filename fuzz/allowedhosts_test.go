@@ -1,6 +1,7 @@
 package fuzz
 
 import (
+	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
@@ -15,7 +16,7 @@ func FuzzAllowedHosts(f *testing.F) {
 	quiet()
 	for _, h := range []string{
 		"good.example", "GOOD.example.:80", "a.good.example", "evil.example#.good.example", "evil.example/.good.example", `evil.example\.good.example`,
-		"evil.example@a.good.example", "a.good.example@evil.example", "[::1]:80", "[::1", "a..good.example", "evil.example:80.good.example", "", "a%2egood.example",
+		"evil.example@a.good.example", "a.good.example@evil.example", "[::1]:80", "[::01]", "::1", "::1:80", "[::1", "a..good.example", "evil.example:80.good.example", "", "a%2egood.example",
 	} {
 		f.Add(h, "/")
 		f.Add("good.example", "http://"+h+"/")
@@ -24,7 +25,8 @@ func FuzzAllowedHosts(f *testing.F) {
 	refused := func(ctx *core.Context) bool { return ctx.RequestCtx.Response.StatusCode() == 403 }
 	ours := func(host string) bool {
 		host = strings.TrimSuffix(strings.ToLower(host), ".")
-		return host == "good.example" || strings.HasSuffix(host, ".good.example") || host == "::1" || host == "[::1]"
+		addr, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]"))
+		return host == "good.example" || strings.HasSuffix(host, ".good.example") || err == nil && addr == netip.IPv6Loopback()
 	}
 	f.Fuzz(func(t *testing.T, host, target string) {
 		ctx := newCtx("GET", target, loopbackPeer)
