@@ -16,7 +16,7 @@ func FuzzAllowedHosts(f *testing.F) {
 	quiet()
 	for _, h := range []string{
 		"good.example", "GOOD.example.:80", "a.good.example", "evil.example#.good.example", "evil.example/.good.example", `evil.example\.good.example`,
-		"evil.example@a.good.example", "a.good.example@evil.example", "[::1]:80", "[::01]", "[::1", "a..good.example", "evil.example:80.good.example", "", "a%2egood.example",
+		"evil.example@a.good.example", "a.good.example@evil.example", "[::1]:80", "[::01]", "::1", "::1:80", "[::1", "a..good.example", "evil.example:80.good.example", "", "a%2egood.example",
 	} {
 		f.Add(h, "/")
 		f.Add("good.example", "http://"+h+"/")
