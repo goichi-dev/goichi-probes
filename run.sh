@@ -13,6 +13,16 @@ cleanup() {
 }
 trap cleanup EXIT
 
+retry() {
+  local i
+  for i in 1 2; do
+    "$@" && return
+    echo "failed, trying again in $((i * 10)) s: $*"
+    sleep $((i * 10))
+  done
+  "$@"
+}
+
 if [ -n "$ref" ]; then
   case "$ref" in
     *[!A-Za-z0-9._/-]*) echo "invalid GOICHI_REF: $ref"; exit 2 ;;
@@ -22,20 +32,21 @@ if [ -n "$ref" ]; then
     echo "goichi $ref = $sha"
     ref=$sha
   fi
-  go get "github.com/goichi-dev/goichi@$ref"
+  retry go get "github.com/goichi-dev/goichi@$ref"
   for m in session/redisstore middleware/redislimit pubsub/redisbroker middleware/redisidempotency middleware/rediscache autotls; do
     go get "github.com/goichi-dev/goichi/$m@$ref" 2>/dev/null ||
       echo "$m has no $ref, keeping the pinned version"
   done
-  go mod tidy
+  retry go mod tidy
 fi
 if [ -n "$local_dir" ]; then
   go mod edit -replace "github.com/goichi-dev/goichi=$local_dir"
   for m in session/redisstore middleware/redislimit pubsub/redisbroker middleware/redisidempotency middleware/rediscache autotls; do
     go mod edit -replace "github.com/goichi-dev/goichi/$m=$local_dir/$m"
   done
-  go mod tidy
+  retry go mod tidy
 fi
+retry go mod download
 echo "goichi $(go list -m -f '{{.Version}}{{with .Replace}} => {{.Path}}{{end}}' github.com/goichi-dev/goichi)"
 
 probes="${PROBES:-release ipv6 mcphttp errors panics shutdown http websocket proxy crosstalk logs docs httpclient ratelimit cors session upload options nethttp pubsub idempotency webhook cachestore autotls typed fuzz}"
