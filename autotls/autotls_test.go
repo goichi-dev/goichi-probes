@@ -42,7 +42,7 @@ func serve(t *testing.T, cfg goichi.ServerConfig, port int) func() {
 	cfg.AppName = "autotls"
 	cfg.ShowStartup = &show
 	app := goichi.New(goichi.Config{Server: cfg})
-	app.GET("/", func(c *goichi.Context) error {
+	app.GET("/", func(c goichi.Context) error {
 		return c.JSON(map[string]bool{"tls": c.RequestCtx.IsTLS()})
 	})
 	go func() { _ = app.Listen(fmt.Sprintf("127.0.0.1:%d", port)) }()

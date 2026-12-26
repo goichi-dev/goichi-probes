@@ -11,14 +11,14 @@ import (
 func TestEachMethodReachesItsOwnRoute(t *testing.T) {
 	app := goichi.New()
 	name := func(m string) goichi.Handler {
-		return func(c *goichi.Context) error { return c.Text(m) }
+		return func(c goichi.Context) error { return c.Text(m) }
 	}
 	app.GET("/m", name("get"))
 	app.POST("/m", name("post"))
 	app.PUT("/m", name("put"))
 	app.PATCH("/m", name("patch"))
 	app.DELETE("/m", name("delete"))
-	app.ANY("/any", func(c *goichi.Context) error { return c.Text("any " + string(c.RequestCtx.Method())) })
+	app.ANY("/any", func(c goichi.Context) error { return c.Text("any " + string(c.RequestCtx.Method())) })
 	app.GET("/", name("root get"))
 	app.DELETE("/", name("root delete"))
 

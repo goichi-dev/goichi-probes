@@ -96,26 +96,26 @@ func newRig(t *testing.T, custom bool, observer string) *rig {
 		})
 	}
 
-	ok := func(c *goichi.Context) error { return c.JSON(map[string]string{"ok": "1"}) }
+	ok := func(c goichi.Context) error { return c.JSON(map[string]string{"ok": "1"}) }
 	app.GET("/ok", ok)
-	app.GET("/err", func(c *goichi.Context) error { return errors.New(secret) })
-	app.GET("/valid", func(c *goichi.Context) error { return &core.ValidationError{} })
-	app.POST("/bind", func(c *goichi.Context) error {
+	app.GET("/err", func(c goichi.Context) error { return errors.New(secret) })
+	app.GET("/valid", func(c goichi.Context) error { return &core.ValidationError{} })
+	app.POST("/bind", func(c goichi.Context) error {
 		var v struct {
 			N int `json:"n"`
 		}
 		return c.Bind(&v)
 	})
-	app.GET("/timeout-err", func(c *goichi.Context) error { return errors.New(secret) }, middleware.Timeout(time.Second))
+	app.GET("/timeout-err", func(c goichi.Context) error { return errors.New(secret) }, middleware.Timeout(time.Second))
 	app.GET("/mw-own", ok, failAfter)
-	app.GET("/mw-wrap", func(c *goichi.Context) error { return errors.New(secret) }, wrapErr)
-	app.GET("/mapped", func(c *goichi.Context) error { return errConflict }, mapConflict)
-	app.GET("/panic", func(c *goichi.Context) error { panic(secret) })
-	app.GET("/json-twice", func(c *goichi.Context) error {
+	app.GET("/mw-wrap", func(c goichi.Context) error { return errors.New(secret) }, wrapErr)
+	app.GET("/mapped", func(c goichi.Context) error { return errConflict }, mapConflict)
+	app.GET("/panic", func(c goichi.Context) error { panic(secret) })
+	app.GET("/json-twice", func(c goichi.Context) error {
 		_ = c.JSON(map[string]string{"first": "1"})
 		return c.JSON(map[string]string{"second": "2"})
 	})
-	app.GET("/timeout-locals", func(c *goichi.Context) error {
+	app.GET("/timeout-locals", func(c goichi.Context) error {
 		c.Set("seen", "yes")
 		return nil
 	}, func(next core.Handler) core.Handler {

@@ -23,16 +23,16 @@ type typedTarget struct {
 func FuzzTypedBind(f *testing.F) {
 	quiet()
 	r := goichi.NewRouter(false, false)
-	goichi.Post(r, "/t/:id", func(c *goichi.Context, in typedTarget) (typedTarget, error) { return in, nil })
-	goichi.Put(r, "/t/:id", func(c *goichi.Context, in typedTarget) (typedTarget, error) { return in, nil })
-	r.POST("/m/:id", func(c *goichi.Context) error {
+	goichi.Post(r, "/t/:id", func(c goichi.Context, in typedTarget) (typedTarget, error) { return in, nil })
+	goichi.Put(r, "/t/:id", func(c goichi.Context, in typedTarget) (typedTarget, error) { return in, nil })
+	r.POST("/m/:id", func(c goichi.Context) error {
 		var in typedTarget
 		if err := c.Bind(&in); err != nil {
 			return err
 		}
 		return c.Status(201).JSON(in)
 	})
-	r.PUT("/m/:id", func(c *goichi.Context) error {
+	r.PUT("/m/:id", func(c goichi.Context) error {
 		var in typedTarget
 		if err := c.Bind(&in); err != nil {
 			return err

@@ -49,28 +49,28 @@ func TestAClientCannotWriteLogLines(t *testing.T) {
 	_ = ln.Close()
 
 	app := goichi.New(goichi.Config{})
-	echo := func(c *goichi.Context) string { return c.Param("p") + c.Query("q") }
-	fails := func(c *goichi.Context) error { return errors.New("not found: " + echo(c)) }
-	dies := func(c *goichi.Context) error { panic("bad " + echo(c)) }
+	echo := func(c goichi.Context) string { return c.Param("p") + c.Query("q") }
+	fails := func(c goichi.Context) error { return errors.New("not found: " + echo(c)) }
+	dies := func(c goichi.Context) error { panic("bad " + echo(c)) }
 	app.GET("/error/:p", fails)
 	app.GET("/panic/:p", dies)
 	app.GET("/logged/:p", fails, middleware.Logger())
 	app.GET("/recover/:p", dies, middleware.Recover())
-	app.GET("/late/:p", func(c *goichi.Context) error {
+	app.GET("/late/:p", func(c goichi.Context) error {
 		v := echo(c)
 		time.Sleep(100 * time.Millisecond)
 		panic(v)
 	}, middleware.Timeout(20*time.Millisecond))
-	app.GET("/sse/:p", func(c *goichi.Context) error {
+	app.GET("/sse/:p", func(c goichi.Context) error {
 		v := echo(c)
 		return c.SSE(func(*goichi.SSEStream) error { return errors.New(v) })
 	})
-	app.GET("/ssepanic/:p", func(c *goichi.Context) error {
+	app.GET("/ssepanic/:p", func(c goichi.Context) error {
 		v := echo(c)
 		return c.SSE(func(*goichi.SSEStream) error { panic(v) })
 	})
 	dir := t.TempDir()
-	app.GET("/file/*", func(c *goichi.Context) error { return c.SendFile(dir, c.Query("q")) })
+	app.GET("/file/*", func(c goichi.Context) error { return c.SendFile(dir, c.Query("q")) })
 	app.ANY("/proxy/*", nil, proxy.New(proxy.Config{Target: "http://127.0.0.1:1"}))
 	go func() { _ = app.Listen(addr) }()
 	for range 100 {

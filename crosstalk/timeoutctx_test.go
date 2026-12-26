@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/goichi-dev/goichi"
+	"github.com/goichi-dev/goichi/core"
 	"github.com/goichi-dev/goichi/httpclient"
 	"github.com/goichi-dev/goichi/middleware"
 	"github.com/valyala/fasthttp"
@@ -44,7 +45,7 @@ func TestTimeoutKeepsTheCause(t *testing.T) {
 			finished := make(chan struct{})
 			app := goichi.New()
 			app.Use(func(next goichi.Handler) goichi.Handler {
-				return func(c *goichi.Context) error {
+				return func(c goichi.Context) error {
 					outer, cancel := context.WithCancelCause(c.Context())
 					defer cancel(errOuter)
 					if tc.first {
@@ -57,7 +58,7 @@ func TestTimeoutKeepsTheCause(t *testing.T) {
 			for range layers {
 				app.Use(middleware.Timeout(tc.limit))
 			}
-			app.GET("/", func(c *goichi.Context) error {
+			app.GET("/", func(c goichi.Context) error {
 				defer close(finished)
 				ctx = c.Context()
 				child, stop = context.WithCancel(ctx)
@@ -90,21 +91,21 @@ func TestTimeoutKeepsTheCause(t *testing.T) {
 func TestOnlyTheTimeoutAnswersWhenTheTimeIsUp(t *testing.T) {
 	stopped := errors.New("stopped by its context")
 	for name, handler := range map[string]goichi.Handler{
-		"waits for its context": func(c *goichi.Context) error {
+		"waits for its context": func(c goichi.Context) error {
 			<-c.Context().Done()
 			return stopped
 		},
-		"waits for a context made from it": func(c *goichi.Context) error {
+		"waits for a context made from it": func(c goichi.Context) error {
 			ctx, cancel := context.WithTimeout(c.Context(), time.Minute)
 			defer cancel()
 			<-ctx.Done()
 			return stopped
 		},
-		"waits and answers": func(c *goichi.Context) error {
+		"waits and answers": func(c goichi.Context) error {
 			<-c.Context().Done()
 			return c.Text("too late")
 		},
-		"gives a connection the deadline": func(c *goichi.Context) error {
+		"gives a connection the deadline": func(c goichi.Context) error {
 			near, far := net.Pipe()
 			defer near.Close()
 			defer far.Close()
@@ -113,7 +114,7 @@ func TestOnlyTheTimeoutAnswersWhenTheTimeIsUp(t *testing.T) {
 			_, err := near.Read(make([]byte, 1))
 			return err
 		},
-		"sleeps until the deadline": func(c *goichi.Context) error {
+		"sleeps until the deadline": func(c goichi.Context) error {
 			deadline, _ := c.Context().Deadline()
 			time.Sleep(time.Until(deadline))
 			return stopped
@@ -131,7 +132,7 @@ func TestOnlyTheTimeoutAnswersWhenTheTimeIsUp(t *testing.T) {
 					for range 100 {
 						rc := new(fasthttp.RequestCtx)
 						rc.Init(new(fasthttp.Request), nil, nil)
-						c := &goichi.Context{RequestCtx: rc}
+						c := &core.Context{RequestCtx: rc}
 						c.SetContext(context.Background())
 						if err := h(c); err != nil || rc.Response.StatusCode() != 503 {
 							wrong.Add(1)
@@ -156,7 +157,7 @@ func TestARequestUpstreamEndsWithTheTimeout(t *testing.T) {
 		client := httpclient.New(httpclient.Config{AllowNetworks: []string{"127.0.0.1/32"}, HTTP2: http2})
 		app := goichi.New()
 		app.Use(middleware.Timeout(25 * time.Millisecond))
-		app.GET("/", func(c *goichi.Context) error {
+		app.GET("/", func(c goichi.Context) error {
 			_, err := client.Get(c.Context(), silent.URL)
 			return err
 		})
@@ -189,14 +190,14 @@ func TestTheLastMomentOfATimeout(t *testing.T) {
 		want int
 	}{{limit - 1, 200}, {limit, 503}, {limit + 1, 503}, {0, 200}} {
 		synctest.Test(t, func(t *testing.T) {
-			h := middleware.Timeout(limit)(func(c *goichi.Context) error {
+			h := middleware.Timeout(limit)(func(c goichi.Context) error {
 				time.Sleep(tc.work)
 				return c.Text("done")
 			})
 			for range 300 {
 				rc := new(fasthttp.RequestCtx)
 				rc.Init(new(fasthttp.Request), nil, nil)
-				c := &goichi.Context{RequestCtx: rc}
+				c := &core.Context{RequestCtx: rc}
 				c.SetContext(context.Background())
 				if err := h(c); err != nil || rc.Response.StatusCode() != tc.want {
 					t.Errorf("%v of work within %v: %d, %v, want %d", tc.work, limit, rc.Response.StatusCode(), err, tc.want)
@@ -214,7 +215,7 @@ func TestTheLastMomentOfATimeout(t *testing.T) {
 func TestTimeoutInAndOutOfSynctest(t *testing.T) {
 	call := func(limit, work time.Duration) (status int, took time.Duration, ended error) {
 		seen := make(chan error, 1)
-		h := middleware.Timeout(limit)(func(c *goichi.Context) error {
+		h := middleware.Timeout(limit)(func(c goichi.Context) error {
 			select {
 			case <-time.After(work):
 			case <-c.Context().Done():
@@ -224,7 +225,7 @@ func TestTimeoutInAndOutOfSynctest(t *testing.T) {
 		})
 		rc := new(fasthttp.RequestCtx)
 		rc.Init(new(fasthttp.Request), nil, nil)
-		c := &goichi.Context{RequestCtx: rc}
+		c := &core.Context{RequestCtx: rc}
 		c.SetContext(context.Background())
 		begin := time.Now()
 		_ = h(c)
@@ -234,7 +235,7 @@ func TestTimeoutInAndOutOfSynctest(t *testing.T) {
 	outside := func() {
 		app := goichi.New()
 		app.Use(middleware.Timeout(time.Minute))
-		app.GET("/", func(c *goichi.Context) error { return c.Text("ok") })
+		app.GET("/", func(c goichi.Context) error { return c.Text("ok") })
 		for range 20 {
 			req, _ := http.NewRequest("GET", "/", nil)
 			if res, err := app.Test(req); err != nil || res.StatusCode != 200 {

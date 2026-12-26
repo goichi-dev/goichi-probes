@@ -19,20 +19,20 @@ func TestKeptParamsDoNotChange(t *testing.T) {
 		all []kept
 	)
 	app := goichi.New()
-	app.GET("/u/:id/x", func(c *goichi.Context) error {
+	app.GET("/u/:id/x", func(c goichi.Context) error {
 		id := c.Param("id")
 		mu.Lock()
 		all = append(all, kept{want: string(c.RequestCtx.Path()), id: id})
 		mu.Unlock()
 		return c.Text("ok")
 	})
-	app.GET("/f/*rest", func(c *goichi.Context) error {
+	app.GET("/f/*rest", func(c goichi.Context) error {
 		mu.Lock()
 		all = append(all, kept{want: string(c.RequestCtx.Path()), rest: c.Param("rest")})
 		mu.Unlock()
 		return c.Text("ok")
 	})
-	app.GET("/g/:id/", func(c *goichi.Context) error {
+	app.GET("/g/:id/", func(c goichi.Context) error {
 		p := c.Params
 		mu.Lock()
 		all = append(all, kept{want: string(c.RequestCtx.Path()), id: p[0].Value})

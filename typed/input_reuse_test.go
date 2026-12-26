@@ -37,7 +37,7 @@ func (d *reuseDefaults) SetDefaults() {
 
 func reuseApp() *goichi.App {
 	app := goichi.New()
-	goichi.Post(app, "/r/:id", func(c *goichi.Context, in reuseIn) (string, error) {
+	goichi.Post(app, "/r/:id", func(c goichi.Context, in reuseIn) (string, error) {
 		n, note := "-", "-"
 		if in.N != nil {
 			n = strconv.Itoa(*in.N)
@@ -47,7 +47,7 @@ func reuseApp() *goichi.App {
 		}
 		return fmt.Sprintf("%s|%v|%s|%s|%s|%s", in.ID, in.Tags, n, in.Token, note, in.Body), nil
 	})
-	goichi.Get(app, "/d/:id", func(c *goichi.Context, in reuseDefaults) (string, error) {
+	goichi.Get(app, "/d/:id", func(c goichi.Context, in reuseDefaults) (string, error) {
 		return in.Seen, nil
 	})
 	return app

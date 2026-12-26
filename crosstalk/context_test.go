@@ -46,7 +46,7 @@ func listen(t *testing.T, app *goichi.App) string {
 }
 
 func userValue(next goichi.Handler) goichi.Handler {
-	return func(c *goichi.Context) error {
+	return func(c goichi.Context) error {
 		c.RequestCtx.SetUserValue("who", c.Param("who"))
 		return next(c)
 	}
@@ -68,13 +68,13 @@ func TestKeptContextsKeepTheirRequest(t *testing.T) {
 	keep := make(chan kept, 4*clients*rounds)
 	app := goichi.New(goichi.Config{})
 	handler := func(route string) goichi.Handler {
-		return func(c *goichi.Context) error {
+		return func(c goichi.Context) error {
 			keep <- kept{route, c.Param("who"), c.Context()}
 			return c.Text(c.Param("who"))
 		}
 	}
 	chain := func(next goichi.Handler) goichi.Handler {
-		return func(c *goichi.Context) error {
+		return func(c goichi.Context) error {
 			c.SetContext(context.WithValue(c.Context(), chainKey{}, c.Param("who")))
 			return next(c)
 		}
@@ -178,7 +178,7 @@ func TestContextOutlivesTheRouterWhereItMust(t *testing.T) {
 		who, _ := r.Context().Value("who").(string)
 		_ = c.Write(r.Context(), websocket.MessageText, []byte(fmt.Sprintf("%s %v", who, r.Context().Err())))
 	})), userValue)
-	app.GET("/stream/:who", func(c *goichi.Context) error {
+	app.GET("/stream/:who", func(c goichi.Context) error {
 		ctx := c.Context()
 		c.RequestCtx.SetBodyStreamWriter(func(w *bufio.Writer) {
 			for range 3 {
@@ -189,7 +189,7 @@ func TestContextOutlivesTheRouterWhereItMust(t *testing.T) {
 		})
 		return nil
 	})
-	app.GET("/wait", func(c *goichi.Context) error {
+	app.GET("/wait", func(c goichi.Context) error {
 		close(started)
 		select {
 		case <-c.Context().Done():
@@ -258,7 +258,7 @@ func TestContextOutlivesTheRouterWhereItMust(t *testing.T) {
 
 func TestWatchedContextsOfLongAnswersAreFreed(t *testing.T) {
 	app := goichi.New(goichi.Config{})
-	app.GET("/stream/:who", func(c *goichi.Context) error {
+	app.GET("/stream/:who", func(c goichi.Context) error {
 		_ = c.Context().Done()
 		c.RequestCtx.SetBodyStreamWriter(func(w *bufio.Writer) { _, _ = w.WriteString("x") })
 		return nil
@@ -312,7 +312,7 @@ func TestWatchedContextsOfLongAnswersAreFreed(t *testing.T) {
 func TestShutdownEndsTheContextsOfLongAnswers(t *testing.T) {
 	var ended atomic.Int32
 	hold := func(early bool) goichi.Handler {
-		return func(c *goichi.Context) error {
+		return func(c goichi.Context) error {
 			ctx := c.Context()
 			if early {
 				_ = ctx.Done()

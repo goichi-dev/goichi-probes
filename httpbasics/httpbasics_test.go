@@ -39,13 +39,13 @@ func TestCustomNotFoundKeepsTheMiddleware(t *testing.T) {
 	app := goichi.New(goichi.Config{JWT: middleware.JWTConfig{Secret: strings.Repeat("s", 32)}})
 	ran := 0
 	app.Use(func(next goichi.Handler) goichi.Handler {
-		return func(c *goichi.Context) error { ran++; return next(c) }
+		return func(c goichi.Context) error { ran++; return next(c) }
 	})
-	app.POST("/only-post", func(c *goichi.Context) error { return c.JSON("ok") })
-	app.SetNotFound(func(c *goichi.Context) error {
+	app.POST("/only-post", func(c goichi.Context) error { return c.JSON("ok") })
+	app.SetNotFound(func(c goichi.Context) error {
 		return c.JSON(goichi.Map{"code": "PAGE_NOT_FOUND", "path": c.Path()})
 	})
-	app.SetMethodNotAllowed(func(c *goichi.Context) error { return errors.New("SECRET") })
+	app.SetMethodNotAllowed(func(c goichi.Context) error { return errors.New("SECRET") })
 
 	res, body := get(t, app, "/missing%22%3Cscript%3E")
 	if res.StatusCode != 404 || !strings.Contains(body, "PAGE_NOT_FOUND") || strings.Contains(body, "<script>") {
@@ -63,8 +63,8 @@ func TestCustomNotFoundKeepsTheMiddleware(t *testing.T) {
 func TestServerHeader(t *testing.T) {
 	for _, name := range []string{"", "My API"} {
 		app := goichi.New(goichi.Config{Server: goichi.ServerConfig{ServerHeader: name}})
-		app.GET("/", func(c *goichi.Context) error { return c.Text("ok") })
-		app.GET("/boom", func(c *goichi.Context) error { panic("x") })
+		app.GET("/", func(c goichi.Context) error { return c.Text("ok") })
+		app.GET("/boom", func(c goichi.Context) error { panic("x") })
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
 			t.Fatal(err)
@@ -104,11 +104,11 @@ func TestServerHeader(t *testing.T) {
 
 func TestWritersSetTheirType(t *testing.T) {
 	app := goichi.New(goichi.Config{})
-	app.GET("/text", func(c *goichi.Context) error { return c.Text("<b>ก</b>") })
-	app.GET("/html", func(c *goichi.Context) error { return c.HTML("<b>ก</b>") })
-	app.GET("/bytes", func(c *goichi.Context) error { return c.Bytes("", []byte("<b>")) })
-	app.GET("/twice", func(c *goichi.Context) error { _ = c.JSON("first"); return c.Text("second") })
-	app.GET("/split", func(c *goichi.Context) error {
+	app.GET("/text", func(c goichi.Context) error { return c.Text("<b>ก</b>") })
+	app.GET("/html", func(c goichi.Context) error { return c.HTML("<b>ก</b>") })
+	app.GET("/bytes", func(c goichi.Context) error { return c.Bytes("", []byte("<b>")) })
+	app.GET("/twice", func(c goichi.Context) error { _ = c.JSON("first"); return c.Text("second") })
+	app.GET("/split", func(c goichi.Context) error {
 		c.SetHeader("X-Name", c.Query("n"))
 		return c.Bytes(c.Query("n"), nil)
 	})
@@ -133,7 +133,7 @@ func TestWritersSetTheirType(t *testing.T) {
 func TestRequestReaders(t *testing.T) {
 	app := goichi.New(goichi.Config{})
 	var kept []string
-	app.POST("/read/*", func(c *goichi.Context) error {
+	app.POST("/read/*", func(c goichi.Context) error {
 		kept = append(kept, c.Method(), c.Path(), c.FormValue("role"))
 		return c.JSON(goichi.Map{"q": c.Queries(), "one": c.Query("role"), "form": c.FormValue("role"), "path": c.Path(), "method": c.Method(), "size": len(c.Body())})
 	})
@@ -172,9 +172,9 @@ func TestRequestReaders(t *testing.T) {
 func TestJSONCharset(t *testing.T) {
 	app := goichi.New(goichi.Config{})
 	app.Use(middleware.JSONCharset())
-	app.GET("/ok", func(c *goichi.Context) error { return c.JSON("ก") })
-	app.GET("/err", func(c *goichi.Context) error { return errors.New("SECRET") })
-	app.GET("/text", func(c *goichi.Context) error { return c.Text("x") })
+	app.GET("/ok", func(c goichi.Context) error { return c.JSON("ก") })
+	app.GET("/err", func(c goichi.Context) error { return errors.New("SECRET") })
+	app.GET("/text", func(c goichi.Context) error { return c.Text("x") })
 	for path, want := range map[string]string{"/ok": "application/json; charset=utf-8", "/err": "application/json; charset=utf-8", "/none": "application/json; charset=utf-8", "/text": "text/plain; charset=utf-8"} {
 		res, body := get(t, app, path)
 		if res.Header.Get("Content-Type") != want || strings.Contains(body, "SECRET") {
@@ -186,7 +186,7 @@ func TestJSONCharset(t *testing.T) {
 func TestExposeHeadersOnlyForAllowedOrigins(t *testing.T) {
 	app := goichi.New(goichi.Config{})
 	app.Use(middleware.CORS(middleware.CORSConfig{AllowOrigins: []string{"https://a.example"}, ExposeHeaders: []string{"X-Total", "X-Request-ID"}}))
-	app.GET("/", func(c *goichi.Context) error { return c.JSON("ok") })
+	app.GET("/", func(c goichi.Context) error { return c.JSON("ok") })
 	for origin, want := range map[string]string{"https://a.example": "X-Total, X-Request-ID", "https://evil.example": "", "": ""} {
 		req := httptest.NewRequest("GET", "/", nil)
 		if origin != "" {

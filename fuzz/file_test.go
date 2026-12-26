@@ -54,15 +54,15 @@ func FuzzFiles(f *testing.F) {
 	var wantName string
 	r := goichi.NewRouter(false, false)
 	r.Static("/static", root)
-	r.GET("/file/*name", func(c *goichi.Context) error { return c.SendFile(root, c.Param("name")) })
-	r.GET("/fs/*name", func(c *goichi.Context) error { return c.SendFS(mapFS, c.Param("name")) })
-	r.GET("/dl/*name", func(c *goichi.Context) error {
+	r.GET("/file/*name", func(c goichi.Context) error { return c.SendFile(root, c.Param("name")) })
+	r.GET("/fs/*name", func(c goichi.Context) error { return c.SendFS(mapFS, c.Param("name")) })
+	r.GET("/dl/*name", func(c goichi.Context) error {
 		if wantName = c.Query("as"); wantName == "" {
 			wantName = path.Base("/" + c.Param("name"))
 		}
 		return c.Download(root, c.Param("name"), c.Query("as"))
 	})
-	r.GET("/dlfs/*name", func(c *goichi.Context) error {
+	r.GET("/dlfs/*name", func(c goichi.Context) error {
 		if wantName = c.Query("as"); wantName == "" {
 			wantName = path.Base("/" + c.Param("name"))
 		}

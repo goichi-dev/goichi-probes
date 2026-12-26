@@ -32,7 +32,7 @@ func send(t *testing.T, scheme string, secrets []string, h map[string]string, pa
 	t.Helper()
 	var r result
 	app := goichi.New(goichi.Config{})
-	app.POST("/hook", func(c *goichi.Context) error {
+	app.POST("/hook", func(c goichi.Context) error {
 		r.ran = true
 		if string(c.Body()) != payload {
 			t.Errorf("handler read %q", c.Body())
@@ -189,7 +189,7 @@ func TestAnyListedSignatureMayMatch(t *testing.T) {
 func TestACacheInFrontDoesNotServeUnsignedRequests(t *testing.T) {
 	app := goichi.New(goichi.Config{})
 	runs := 0
-	app.POST("/hook", func(c *goichi.Context) error { runs++; return c.Ok("secret result") },
+	app.POST("/hook", func(c goichi.Context) error { runs++; return c.Ok("secret result") },
 		middleware.Cache(middleware.CacheConfig{Methods: []string{"POST"}}),
 		middleware.Webhook(middleware.WebhookConfig{Secrets: []string{"s3cret"}, Scheme: middleware.WebhookLINE}))
 	do := func(sig string) int {
@@ -212,9 +212,9 @@ func TestACacheInFrontDoesNotServeUnsignedRequests(t *testing.T) {
 func TestToleranceAndErrorHandlerOfYourOwn(t *testing.T) {
 	try := func(tolerance time.Duration, age time.Duration) int {
 		app := goichi.New(goichi.Config{})
-		app.POST("/hook", func(c *goichi.Context) error { return c.Ok("ok") }, middleware.Webhook(middleware.WebhookConfig{
+		app.POST("/hook", func(c goichi.Context) error { return c.Ok("ok") }, middleware.Webhook(middleware.WebhookConfig{
 			Secrets: []string{"s3cret"}, Scheme: middleware.WebhookSlack, Tolerance: tolerance,
-			ErrorHandler: func(c *goichi.Context) error { return c.Status(403).JSON(map[string]string{"error": "go away"}) },
+			ErrorHandler: func(c goichi.Context) error { return c.Status(403).JSON(map[string]string{"error": "go away"}) },
 		}))
 		req, _ := http.NewRequest("POST", "http://x/hook", strings.NewReader(body))
 		for k, v := range Sign("slack", "s3cret", body, time.Now().Add(-age).Unix()) {

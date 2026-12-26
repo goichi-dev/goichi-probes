@@ -23,7 +23,7 @@ type chainIn struct {
 func TestDocsOfAStructEmbeddingItselfByName(t *testing.T) {
 	if os.Getenv("PROBE_SELF_EMBED_DOCS") == "1" {
 		app := goichi.New(goichi.Config{Docs: goichi.DocsConfig{Enable: true, Auto: true}})
-		goichi.Post(app, "/chain", func(c *goichi.Context, in chainIn) (string, error) {
+		goichi.Post(app, "/chain", func(c goichi.Context, in chainIn) (string, error) {
 			if in.chainNode.chainNode != nil {
 				return in.chainNode.chainNode.Name, nil
 			}

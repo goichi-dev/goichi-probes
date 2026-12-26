@@ -525,7 +525,7 @@ func TestADownloadFinishesWhileTheAppStops(t *testing.T) {
 func TestModifyResponseOnAStream(t *testing.T) {
 	u := newUpstream(t, events(-1, 10*time.Millisecond))
 	var streamed, tcp atomic.Bool
-	g := proxied(t, u.URL, proxy.Config{ModifyResponse: func(c *goichi.Context, res *fasthttp.Response) {
+	g := proxied(t, u.URL, proxy.Config{ModifyResponse: func(c goichi.Context, res *fasthttp.Response) {
 		streamed.Store(res.IsBodyStream())
 		if c.Query("replace") != "" {
 			res.SetBodyString("replaced")
@@ -551,7 +551,7 @@ func TestModifyResponseOnAStream(t *testing.T) {
 	u.ends(t, 0)
 
 	plain := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {})
-	g = proxied(t, plain.URL, proxy.Config{ModifyResponse: func(_ *goichi.Context, res *fasthttp.Response) {
+	g = proxied(t, plain.URL, proxy.Config{ModifyResponse: func(_ goichi.Context, res *fasthttp.Response) {
 		_, ok := res.RemoteAddr().(*net.TCPAddr)
 		tcp.Store(ok && res.LocalAddr() != nil)
 	}})

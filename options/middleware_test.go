@@ -28,7 +28,7 @@ func counter(cfg middleware.CacheConfig, method string) *goichi.App {
 	if method == "POST" {
 		add = app.POST
 	}
-	add("/*", func(c *goichi.Context) error { n++; return c.JSON(n) }, middleware.Cache(cfg))
+	add("/*", func(c goichi.Context) error { n++; return c.JSON(n) }, middleware.Cache(cfg))
 	return app
 }
 
@@ -54,7 +54,7 @@ func TestCacheOptions(t *testing.T) {
 		t.Errorf("MaxBytes: %s", a)
 	}
 
-	app = counter(middleware.CacheConfig{KeyFunc: func(c *goichi.Context) string { return c.Query("id") }}, "GET")
+	app = counter(middleware.CacheConfig{KeyFunc: func(c goichi.Context) string { return c.Query("id") }}, "GET")
 	request(app, "GET", "/a?id=1&x=1", "")
 	if a, b := request(app, "GET", "/b?id=1", "").body, request(app, "GET", "/a?id=2", "").body; a != "1" || b != "2" {
 		t.Errorf("KeyFunc: %s %s", a, b)
@@ -80,7 +80,7 @@ func TestCachedAnswersStayWithTheirRequest(t *testing.T) {
 		t.Helper()
 		app := goichi.New(goichi.Config{})
 		app.Use(middleware.Cache(middleware.CacheConfig{}))
-		app.GET("/me", func(c *goichi.Context) error { return c.JSON("secret of " + c.Header("X-API-Key")) }, auth)
+		app.GET("/me", func(c goichi.Context) error { return c.JSON("secret of " + c.Header("X-API-Key")) }, auth)
 		if a := request(app, "GET", "/me", "", header); a.code != 200 {
 			t.Fatal(header, a.code, a.body)
 		}
@@ -95,7 +95,7 @@ func TestCachedAnswersStayWithTheirRequest(t *testing.T) {
 
 	app = goichi.New(goichi.Config{})
 	app.Use(middleware.KeyAuth(middleware.KeyAuthConfig{Keys: []string{"k1", "k2"}}), middleware.Cache(middleware.CacheConfig{}))
-	app.GET("/me", func(c *goichi.Context) error { return c.JSON("secret of " + c.Header("X-API-Key")) })
+	app.GET("/me", func(c goichi.Context) error { return c.JSON("secret of " + c.Header("X-API-Key")) })
 	request(app, "GET", "/me", "", "X-API-Key: k1")
 	if a := request(app, "GET", "/me", "", "X-API-Key: k2"); a.body != `"secret of k2"` {
 		t.Errorf("k2 got %s", a.body)
@@ -104,7 +104,7 @@ func TestCachedAnswersStayWithTheirRequest(t *testing.T) {
 
 func TestBasicAuthRealm(t *testing.T) {
 	app := goichi.New(goichi.Config{})
-	app.GET("/", func(c *goichi.Context) error { return c.JSON(1) }, middleware.BasicAuth(middleware.BasicAuthConfig{Realm: "back office"}))
+	app.GET("/", func(c goichi.Context) error { return c.JSON(1) }, middleware.BasicAuth(middleware.BasicAuthConfig{Realm: "back office"}))
 	if a := request(app, "GET", "/", ""); a.code != 401 || a.header.Get("WWW-Authenticate") != `Basic realm="back office", charset="UTF-8"` {
 		t.Error(a)
 	}
@@ -113,7 +113,7 @@ func TestBasicAuthRealm(t *testing.T) {
 
 func TestAnEmptyConfiguredSecretLetsNobodyIn(t *testing.T) {
 	app := goichi.New(goichi.Config{})
-	ok := func(c *goichi.Context) error { return c.JSON(1) }
+	ok := func(c goichi.Context) error { return c.JSON(1) }
 	app.GET("/basic", ok, middleware.BasicAuth(middleware.BasicAuthConfig{Users: map[string]string{"ops": "", "": "", "set": "pw"}}))
 	app.GET("/key", ok, middleware.KeyAuth(middleware.KeyAuthConfig{Keys: []string{""}}))
 	basic := func(s string) string { return "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte(s)) }
@@ -136,7 +136,7 @@ func TestAnEmptyConfiguredSecretLetsNobodyIn(t *testing.T) {
 func TestCSRFTrustedOrigins(t *testing.T) {
 	app := goichi.New(goichi.Config{})
 	app.Use(middleware.CSRF(middleware.CSRFConfig{TrustedOrigins: []string{"https://admin.example.com"}}))
-	app.POST("/", func(c *goichi.Context) error { return c.JSON(1) })
+	app.POST("/", func(c goichi.Context) error { return c.JSON(1) })
 	for origin, want := range map[string]int{
 		"https://admin.example.com": 200, "http://admin.example.com": 403, "https://admin.example.com:8443": 403, "https://admin.example.com.evil.test": 403,
 		"https://evil.test": 403, "null": 403, "https://admin.example.com/": 403,
@@ -156,7 +156,7 @@ func TestCSRFTrustedOrigins(t *testing.T) {
 func TestCORSLists(t *testing.T) {
 	app := goichi.New(goichi.Config{})
 	app.Use(middleware.CORS(middleware.CORSConfig{AllowOrigins: []string{"https://a.test"}, AllowMethods: []string{"GET", "PUT"}, AllowHeaders: []string{"X-One", "X-Two"}}))
-	app.PUT("/", func(c *goichi.Context) error { return c.JSON(1) })
+	app.PUT("/", func(c goichi.Context) error { return c.JSON(1) })
 	a := request(app, "OPTIONS", "/", "", "Origin: https://a.test", "Access-Control-Request-Method: PUT")
 	if a.header.Get("Access-Control-Allow-Methods") != "GET, PUT" || a.header.Get("Access-Control-Allow-Headers") != "X-One, X-Two" {
 		t.Error(a)
@@ -175,7 +175,7 @@ func TestJWTOptions(t *testing.T) {
 	app := func(cfg middleware.JWTConfig) *goichi.App {
 		cfg.Secret = "s3cret"
 		a := goichi.New(goichi.Config{})
-		a.GET("/", func(c *goichi.Context) error { return c.JSON(1) }, middleware.JWT(cfg))
+		a.GET("/", func(c goichi.Context) error { return c.JSON(1) }, middleware.JWT(cfg))
 		return a
 	}
 	at := func(d time.Duration) *jwt.NumericDate { return jwt.NewNumericDate(time.Now().Add(d)) }
@@ -219,7 +219,7 @@ func TestJWKSRefresh(t *testing.T) {
 	}))
 	defer idp.Close()
 	app := goichi.New(goichi.Config{})
-	app.GET("/", func(c *goichi.Context) error { return c.JSON(1) }, middleware.JWT(middleware.JWTConfig{JWKSURL: idp.URL, JWKSRefresh: time.Millisecond}))
+	app.GET("/", func(c goichi.Context) error { return c.JSON(1) }, middleware.JWT(middleware.JWTConfig{JWKSURL: idp.URL, JWKSRefresh: time.Millisecond}))
 	tok := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{"exp": jwt.NewNumericDate(time.Now().Add(time.Hour))})
 	tok.Header["kid"] = "1"
 	s, _ := tok.SignedString(key)
@@ -237,8 +237,8 @@ func TestJWKSRefresh(t *testing.T) {
 func TestLoggerSkips(t *testing.T) {
 	out := captureLog(t)
 	app := goichi.New(goichi.Config{})
-	app.Use(middleware.Logger(middleware.LoggerConfig{SkipPaths: []string{"/healthz"}, Skip: func(c *goichi.Context) bool { return c.Header("X-Quiet") != "" }}))
-	app.GET("/*", func(c *goichi.Context) error { return c.JSON(1) })
+	app.Use(middleware.Logger(middleware.LoggerConfig{SkipPaths: []string{"/healthz"}, Skip: func(c goichi.Context) bool { return c.Header("X-Quiet") != "" }}))
+	app.GET("/*", func(c goichi.Context) error { return c.JSON(1) })
 	request(app, "GET", "/healthz", "")
 	request(app, "GET", "/quiet", "", "X-Quiet: 1")
 	request(app, "GET", "/loud", "")
@@ -250,7 +250,7 @@ func TestLoggerSkips(t *testing.T) {
 func TestPprofAllow(t *testing.T) {
 	for _, allow := range []bool{false, true} {
 		app := goichi.New(goichi.Config{})
-		app.GET("/debug/pprof/*", pprof.Handler(pprof.Config{Allow: func(*goichi.Context) bool { return allow }}))
+		app.GET("/debug/pprof/*", pprof.Handler(pprof.Config{Allow: func(goichi.Context) bool { return allow }}))
 		if a := request(app, "GET", "/debug/pprof/cmdline", ""); (a.code == 200) != allow {
 			t.Errorf("allow %v: %d", allow, a.code)
 		}
@@ -266,7 +266,7 @@ func TestPrometheusBuckets(t *testing.T) {
 	p := middleware.NewPrometheus(middleware.PrometheusConfig{Buckets: []float64{.1, 1, math.Inf(1)}})
 	app := goichi.New(goichi.Config{})
 	app.Use(p.Middleware())
-	app.GET("/", func(c *goichi.Context) error { return c.JSON(1) })
+	app.GET("/", func(c goichi.Context) error { return c.JSON(1) })
 	app.GET("/metrics", p.Handler())
 	request(app, "GET", "/", "")
 	body := request(app, "GET", "/metrics", "").body
@@ -290,7 +290,7 @@ func TestPrometheusBuckets(t *testing.T) {
 func TestSessionCookie(t *testing.T) {
 	app := goichi.New(goichi.Config{})
 	app.Use(session.New(session.Config{Store: session.NewMemoryStore(), CookieName: "sid", CookieDomain: "example.com", CookiePath: "/app"}))
-	app.GET("/app", func(c *goichi.Context) error {
+	app.GET("/app", func(c goichi.Context) error {
 		var n int
 		s := session.Get(c)
 		_, _ = s.Get("n", &n)
@@ -318,7 +318,7 @@ func TestMultipartBodiesKeepTheirSizeAndCacheSlot(t *testing.T) {
 	ct := "Content-Type: multipart/form-data; boundary=XY"
 	big := strings.Repeat("p", 900)
 	app := goichi.New(goichi.Config{})
-	app.POST("/limit", func(c *goichi.Context) error { return c.JSON("in") }, middleware.BodyLimit(100))
+	app.POST("/limit", func(c goichi.Context) error { return c.JSON("in") }, middleware.BodyLimit(100))
 	for _, body := range []string{
 		part("pad", big) + "--XY--\r\n",
 		part("note", "x\n--XY") + part("pad", big) + "--XY--\r\n",

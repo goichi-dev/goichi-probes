@@ -103,7 +103,7 @@ func get(t *testing.T, addr, target string) (status, head, body string) {
 func TestTheHandlerSeesThePathTheMiddlewareChecked(t *testing.T) {
 	addr := serve(t, goichi.Config{}, func(app *goichi.App) {
 		guard := func(next goichi.Handler) goichi.Handler {
-			return func(c *goichi.Context) error {
+			return func(c goichi.Context) error {
 				if strings.HasPrefix(c.Path(), "/app/admin") {
 					return c.Status(403).JSON(map[string]string{"error": "forbidden"})
 				}
@@ -166,7 +166,7 @@ func TestMiddlewareHeadersStayUnlessTheHandlerSetsThem(t *testing.T) {
 			http.SetCookie(w, &http.Cookie{Name: "h", Value: "1"})
 			io.WriteString(w, "ok")
 		})), func(next goichi.Handler) goichi.Handler {
-			return func(c *goichi.Context) error {
+			return func(c goichi.Context) error {
 				c.RequestCtx.Response.Header.Add("Set-Cookie", "m=1")
 				c.RequestCtx.Response.Header.Set("X-Mw", "1")
 				return next(c)
@@ -331,7 +331,7 @@ func TestBehindTimeout(t *testing.T) {
 			_, deadline := r.Context().Deadline()
 			fmt.Fprintf(w, "flush=%v hijacker=%v deadline=%v value=%v", errors.Is(err, http.ErrNotSupported), hj, deadline, r.Context().Value(ctxKey{}))
 		})), middleware.Timeout(2*time.Second), func(next goichi.Handler) goichi.Handler {
-			return func(c *goichi.Context) error {
+			return func(c goichi.Context) error {
 				c.SetContext(context.WithValue(c.Context(), ctxKey{}, "from middleware"))
 				return next(c)
 			}
@@ -428,7 +428,7 @@ func TestParallelClientsKeepTheirOwn(t *testing.T) {
 			fmt.Fprint(w, r.PathValue("id"), "|", r.Header.Get("Authorization"), "|", r.Header.Get("Cookie"), "|",
 				r.URL.Query().Get("n"), "|", r.Context().Value(ctxKey{}))
 		})), func(next goichi.Handler) goichi.Handler {
-			return func(c *goichi.Context) error {
+			return func(c goichi.Context) error {
 				c.SetContext(context.WithValue(c.Context(), ctxKey{}, c.Param("id")))
 				return next(c)
 			}
@@ -466,7 +466,7 @@ func TestParallelClientsKeepTheirOwn(t *testing.T) {
 func TestQueryAndFormMeanTheSameToBoth(t *testing.T) {
 	addr := serve(t, goichi.Config{}, func(app *goichi.App) {
 		guard := func(next goichi.Handler) goichi.Handler {
-			return func(c *goichi.Context) error {
+			return func(c goichi.Context) error {
 				if c.Query("role") == "admin" || c.FormValue("role") == "admin" {
 					return c.Status(403).JSON(map[string]string{"error": "forbidden"})
 				}
@@ -592,7 +592,7 @@ func TestHijackedConnectionsCountAndStop(t *testing.T) {
 func TestMultipartMeansTheSameToBoth(t *testing.T) {
 	addr := serve(t, goichi.Config{}, func(app *goichi.App) {
 		guard := func(next goichi.Handler) goichi.Handler {
-			return func(c *goichi.Context) error {
+			return func(c goichi.Context) error {
 				if c.FormValue("role") == "admin" {
 					return c.Status(403).JSON(map[string]string{"error": "forbidden"})
 				}
@@ -834,7 +834,7 @@ func TestPanicAfterHijack(t *testing.T) {
 func TestMultipartBodiesTheHandlerCanRead(t *testing.T) {
 	addr := serve(t, goichi.Config{}, func(app *goichi.App) {
 		seen := func(next goichi.Handler) goichi.Handler {
-			return func(c *goichi.Context) error {
+			return func(c goichi.Context) error {
 				c.SetHeader("X-Goichi", strconv.Quote(c.FormValue("note")))
 				return next(c)
 			}

@@ -27,11 +27,11 @@ type hiddenEmbed struct {
 func TestBindFillsUnexportedEmbeddedStructs(t *testing.T) {
 	var typed, plain hiddenEmbed
 	app := goichi.New(goichi.Config{Docs: goichi.DocsConfig{Enable: true, Auto: true}})
-	goichi.Post(app, "/typed", func(c *goichi.Context, in hiddenEmbed) (string, error) {
+	goichi.Post(app, "/typed", func(c goichi.Context, in hiddenEmbed) (string, error) {
 		typed = in
 		return "ok", nil
 	})
-	app.POST("/plain", func(c *goichi.Context) error {
+	app.POST("/plain", func(c goichi.Context) error {
 		if err := c.Bind(&plain); err != nil {
 			return err
 		}
@@ -89,7 +89,7 @@ func TestTypedRouteRefusesUnfillableFieldsInUnexportedEmbeds(t *testing.T) {
 		}
 	}()
 	app := goichi.New()
-	goichi.Get(app, "/bad", func(c *goichi.Context, in badHidden) (string, error) { return "ok", nil })
+	goichi.Get(app, "/bad", func(c goichi.Context, in badHidden) (string, error) { return "ok", nil })
 }
 
 type PtrPaging struct {
@@ -111,12 +111,12 @@ type selfEmbed struct {
 func TestBindAllocatesEmbeddedPointersWhenAValueArrives(t *testing.T) {
 	var got ptrEmbed
 	app := goichi.New(goichi.Config{Docs: goichi.DocsConfig{Enable: true, Auto: true}})
-	goichi.Post(app, "/ptr", func(c *goichi.Context, in ptrEmbed) (string, error) {
+	goichi.Post(app, "/ptr", func(c goichi.Context, in ptrEmbed) (string, error) {
 		got = in
 		return "ok", nil
 	})
 	var self selfEmbed
-	goichi.Get(app, "/self", func(c *goichi.Context, in selfEmbed) (string, error) {
+	goichi.Get(app, "/self", func(c goichi.Context, in selfEmbed) (string, error) {
 		self = in
 		return "ok", nil
 	})

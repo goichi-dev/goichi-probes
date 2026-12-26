@@ -62,7 +62,7 @@ func backend(t *testing.T, name string) (string, *atomic.Int32) {
 	return s.URL, n
 }
 
-func byTenant(c *goichi.Context) string { return c.Header("X-Tenant") }
+func byTenant(c goichi.Context) string { return c.Header("X-Tenant") }
 
 func one(url string) []*proxy.Target { return []*proxy.Target{{URL: url}} }
 
@@ -302,7 +302,7 @@ func TestErrors(t *testing.T) {
 		}
 	}
 	var got error
-	app = appFor(t, proxy.NewProxy(proxy.Config{Select: byTenant, ErrorHandler: func(c *goichi.Context, err error) { got = err; c.RequestCtx.SetStatusCode(418) }}))
+	app = appFor(t, proxy.NewProxy(proxy.Config{Select: byTenant, ErrorHandler: func(c goichi.Context, err error) { got = err; c.RequestCtx.SetStatusCode(418) }}))
 	if code, _ := call(t, app, "GET", "/api/x", "nobody"); code != 418 || !errors.Is(got, proxy.ErrUnknownUpstream) {
 		t.Error(code, got)
 	}

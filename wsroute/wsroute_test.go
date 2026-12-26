@@ -105,9 +105,9 @@ func TestMiddlewareRunsBeforeTheUpgrade(t *testing.T) {
 				}
 			}
 		}), middleware.JWT(middleware.JWTConfig{Secret: secret}), func(next goichi.Handler) goichi.Handler {
-			return func(c *goichi.Context) error { c.Set("user", "u-"+c.Param("room")); return next(c) }
+			return func(c goichi.Context) error { c.Set("user", "u-"+c.Param("room")); return next(c) }
 		})
-		app.GET("/noise/:room", func(c *goichi.Context) error { c.Set("user", "WRONG"); return c.JSON(c.Param("room")) })
+		app.GET("/noise/:room", func(c goichi.Context) error { c.Set("user", "WRONG"); return c.JSON(c.Param("room")) })
 	})
 
 	for _, auth := range []string{"", "Bearer nonsense"} {

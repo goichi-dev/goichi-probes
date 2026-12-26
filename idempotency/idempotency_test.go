@@ -37,7 +37,7 @@ func newRig(t *testing.T, cfg middleware.IdempotencyConfig) *rig {
 	r := &rig{app: goichi.New(goichi.Config{})}
 	r.app.Use(middleware.Recover())
 	idem := middleware.Idempotency(cfg)
-	r.app.POST("/pay", func(c *goichi.Context) error {
+	r.app.POST("/pay", func(c goichi.Context) error {
 		n := r.calls.Add(1)
 		switch string(c.RequestCtx.QueryArgs().Peek("do")) {
 		case "500":
@@ -58,7 +58,7 @@ func newRig(t *testing.T, cfg middleware.IdempotencyConfig) *rig {
 		c.RequestCtx.Response.Header.Set("X-Other", "x")
 		return c.Status(201).JSON(map[string]any{"n": n})
 	}, idem)
-	r.app.GET("/pay", func(c *goichi.Context) error { r.calls.Add(1); return c.Ok("get") }, idem)
+	r.app.GET("/pay", func(c goichi.Context) error { r.calls.Add(1); return c.Ok("get") }, idem)
 	return r
 }
 
@@ -448,7 +448,7 @@ func TestKeysBelongToTheTokenSubject(t *testing.T) {
 	secret := "0123456789abcdef0123456789abcdef"
 	app := goichi.New(goichi.Config{})
 	var calls atomic.Int64
-	app.POST("/pay", func(c *goichi.Context) error {
+	app.POST("/pay", func(c goichi.Context) error {
 		calls.Add(1)
 		return c.Status(201).JSON(map[string]any{"n": calls.Load()})
 	},
@@ -483,7 +483,7 @@ func TestKeysBelongToTheTokenSubject(t *testing.T) {
 }
 
 func TestAScopeOfYourOwnSeparatesKeys(t *testing.T) {
-	r := newRig(t, middleware.IdempotencyConfig{Scope: func(c *goichi.Context) string {
+	r := newRig(t, middleware.IdempotencyConfig{Scope: func(c goichi.Context) string {
 		return string(c.RequestCtx.Request.Header.Peek("X-Tenant"))
 	}})
 	send := func(tenant, auth string) (int, string, http.Header) {

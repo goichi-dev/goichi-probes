@@ -26,7 +26,7 @@ import (
 func newApp(cfg middleware.RateLimitConfig) *goichi.App {
 	app := goichi.New(goichi.Config{Server: goichi.ServerConfig{TrustedProxies: []string{"0.0.0.0/8"}}})
 	app.Use(middleware.RateLimiter(cfg))
-	app.GET("/", func(c *goichi.Context) error { return c.JSON("ok") })
+	app.GET("/", func(c goichi.Context) error { return c.JSON("ok") })
 	return app
 }
 
@@ -54,7 +54,7 @@ func passes(app *goichi.App, n int, ip, user string) int {
 	return ok
 }
 
-func byUser(c *goichi.Context) string { return c.Header("X-User") }
+func byUser(c goichi.Context) string { return c.Header("X-User") }
 
 func captureLog(t *testing.T) *syncBuffer {
 	b := new(syncBuffer)
@@ -106,7 +106,7 @@ func TestWhoSharesABudget(t *testing.T) {
 }
 
 func TestTheAnswer(t *testing.T) {
-	app := newApp(middleware.RateLimitConfig{Limit: 1, Window: 90 * time.Second, Headers: true, LimitReached: func(c *goichi.Context) error { return c.JSON(goichi.Map{"code": "SLOW_DOWN"}) }})
+	app := newApp(middleware.RateLimitConfig{Limit: 1, Window: 90 * time.Second, Headers: true, LimitReached: func(c goichi.Context) error { return c.JSON(goichi.Map{"code": "SLOW_DOWN"}) }})
 	h := func(ctx *fasthttp.RequestCtx) string {
 		g := func(k string) string { return string(ctx.Response.Header.Peek(k)) }
 		return fmt.Sprint(ctx.Response.StatusCode(), " ", g("RateLimit-Limit"), " ", g("RateLimit-Remaining"), " ", g("RateLimit-Reset"), " ", g("Retry-After"), " ", strings.TrimSpace(string(ctx.Response.Body())))
@@ -264,14 +264,14 @@ func TestAClientThatLeavesDoesNotBreakTheStore(t *testing.T) {
 	store := &fakeStore{mode: "cancelled"}
 	app := goichi.New(goichi.Config{})
 	app.Use(func(next goichi.Handler) goichi.Handler {
-		return func(c *goichi.Context) error {
+		return func(c goichi.Context) error {
 			ctx, cancel := context.WithCancel(c.Context())
 			cancel()
 			c.SetContext(ctx)
 			return next(c)
 		}
 	}, middleware.RateLimiter(middleware.RateLimitConfig{Limit: 2, Name: "x", Store: store}))
-	app.GET("/", func(c *goichi.Context) error { return c.JSON("ok") })
+	app.GET("/", func(c goichi.Context) error { return c.JSON("ok") })
 	for range 4 {
 		res, err := app.Test(httptest.NewRequest("GET", "/", nil))
 		if err != nil {

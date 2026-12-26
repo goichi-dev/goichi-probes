@@ -16,11 +16,11 @@ func TestReplyStatusStaysAFinalAnswer(t *testing.T) {
 	app := goichi.New()
 	statuses := []int{-1, 1, 99, 100, 101, 103, 199, 200, 202, 204, 404, 599, 600, 999, 1000}
 	for _, st := range statuses {
-		goichi.Get(app, fmt.Sprintf("/s/%d", st), func(c *goichi.Context, _ struct{}) (goichi.Reply[order], error) {
+		goichi.Get(app, fmt.Sprintf("/s/%d", st), func(c goichi.Context, _ struct{}) (goichi.Reply[order], error) {
 			return goichi.Reply[order]{Status: st, Body: order{ID: "1"}}, nil
 		})
 	}
-	goichi.Get(app, "/next", func(c *goichi.Context, _ struct{}) (string, error) { return "next", nil })
+	goichi.Get(app, "/next", func(c goichi.Context, _ struct{}) (string, error) { return "next", nil })
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

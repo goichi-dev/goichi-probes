@@ -17,9 +17,9 @@ import (
 
 func hello(cfg goichi.ServerConfig) *goichi.App {
 	app := goichi.New(goichi.Config{Server: cfg})
-	app.GET("/", func(c *goichi.Context) error { return c.JSON(c.RequestCtx.IsTLS()) })
-	app.POST("/", func(c *goichi.Context) error { return c.JSON(len(c.RequestCtx.PostBody())) })
-	app.GET("/slow", func(c *goichi.Context) error { time.Sleep(600 * time.Millisecond); return c.JSON("done") })
+	app.GET("/", func(c goichi.Context) error { return c.JSON(c.RequestCtx.IsTLS()) })
+	app.POST("/", func(c goichi.Context) error { return c.JSON(len(c.RequestCtx.PostBody())) })
+	app.GET("/slow", func(c goichi.Context) error { time.Sleep(600 * time.Millisecond); return c.JSON("done") })
 	return app
 }
 
@@ -120,7 +120,7 @@ func TestStartupBanner(t *testing.T) {
 
 func TestProxyHeader(t *testing.T) {
 	app := goichi.New(goichi.Config{Server: goichi.ServerConfig{TrustedProxies: []string{"203.0.113.0/24"}, ProxyHeader: "CF-Connecting-IP"}})
-	app.GET("/", func(c *goichi.Context) error { return c.JSON(c.ClientIP().String()) })
+	app.GET("/", func(c goichi.Context) error { return c.JSON(c.ClientIP().String()) })
 	if a := request(app, "GET", "/", "", "CF-Connecting-IP: 198.51.100.7", "X-Forwarded-For: 192.0.2.1"); a.body != `"198.51.100.7"` {
 		t.Error(a.body)
 	}
@@ -131,13 +131,13 @@ func TestProxyHeader(t *testing.T) {
 
 func TestRoutingOptions(t *testing.T) {
 	deny := func(goichi.Handler) goichi.Handler {
-		return func(c *goichi.Context) error { return c.Status(403).JSON("no") }
+		return func(c goichi.Context) error { return c.Status(403).JSON("no") }
 	}
 	for _, cfg := range []goichi.RoutingConfig{{}, {StrictSlash: true}, {CaseSensitive: true}, {StrictSlash: true, CaseSensitive: true}} {
 		app := goichi.New(goichi.Config{Routing: cfg})
-		app.GET("/users", func(c *goichi.Context) error { return c.JSON("users") })
-		app.GET("/users/:id", func(c *goichi.Context) error { return c.JSON(c.Param("id")) })
-		app.Group("/admin", deny).GET("/x", func(c *goichi.Context) error { return c.JSON("secret") })
+		app.GET("/users", func(c goichi.Context) error { return c.JSON("users") })
+		app.GET("/users/:id", func(c goichi.Context) error { return c.JSON(c.Param("id")) })
+		app.Group("/admin", deny).GET("/x", func(c goichi.Context) error { return c.JSON("secret") })
 		want := func(path string, code int) {
 			t.Helper()
 			if a := request(app, "GET", path, ""); a.code != code {
@@ -172,8 +172,8 @@ func TestDocsOptions(t *testing.T) {
 		if add {
 			app.AddDocs(cfg)
 		}
-		app.GET("/public", func(c *goichi.Context) error { return c.JSON(1) })
-		app.GET("/internal", func(c *goichi.Context) error { return c.JSON(1) })
+		app.GET("/public", func(c goichi.Context) error { return c.JSON(1) })
+		app.GET("/internal", func(c goichi.Context) error { return c.JSON(1) })
 		return app
 	}
 	for _, add := range []bool{false, true} {

@@ -24,12 +24,12 @@ func TestHeaderNamesInAnyCase(t *testing.T) {
 	app.Use(middleware.Compress())
 	app.Use(middleware.ETag())
 	big := strings.Repeat("goichi header names ", 200)
-	app.GET("/big", func(c *goichi.Context) error { return c.Text(big) })
-	app.GET("/pre", func(c *goichi.Context) error {
+	app.GET("/big", func(c goichi.Context) error { return c.Text(big) })
+	app.GET("/pre", func(c goichi.Context) error {
 		c.SetHeader("Content-Encoding", "br")
 		return c.Bytes("text/plain", []byte("already compressed "+big))
 	})
-	app.GET("/tagged", func(c *goichi.Context) error {
+	app.GET("/tagged", func(c goichi.Context) error {
 		c.SetHeader("ETag", `"v1"`)
 		return c.Text("tagged by the handler")
 	})

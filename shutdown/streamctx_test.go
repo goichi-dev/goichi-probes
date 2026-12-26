@@ -22,7 +22,7 @@ func TestShutdownEndsStreamAfterGC(t *testing.T) {
 	var ended atomic.Int64
 	running := make(chan struct{}, 1)
 	s := start(t, goichi.ServerConfig{}, func(app *goichi.App) {
-		app.GET("/stream", func(c *goichi.Context) error {
+		app.GET("/stream", func(c goichi.Context) error {
 			done := c.Context().Done()
 			c.RequestCtx.SetBodyStreamWriter(func(w *bufio.Writer) {
 				_, _ = w.WriteString("a")
@@ -70,14 +70,14 @@ func TestStreamAndHijackContextsEnd(t *testing.T) {
 	streamDone := make(chan (<-chan struct{}), 1)
 	hijackDone := make(chan (<-chan struct{}), 1)
 	s := start(t, goichi.ServerConfig{}, func(app *goichi.App) {
-		app.GET("/stream", func(c *goichi.Context) error {
+		app.GET("/stream", func(c goichi.Context) error {
 			streamDone <- c.Context().Done()
 			c.RequestCtx.SetBodyStreamWriter(func(w *bufio.Writer) {
 				_, _ = w.WriteString("a")
 			})
 			return nil
 		})
-		app.GET("/hijack", func(c *goichi.Context) error {
+		app.GET("/hijack", func(c goichi.Context) error {
 			hijackDone <- c.Context().Done()
 			c.RequestCtx.Hijack(func(conn net.Conn) {
 				_, _ = io.WriteString(conn, "HTTP/1.1 200 OK\r\nContent-Length: 1\r\nConnection: close\r\n\r\na")
@@ -116,7 +116,7 @@ func TestShutdownEndsEventStreamsBehindTimeouts(t *testing.T) {
 				for range layers {
 					limits = append(limits, middleware.Timeout(time.Minute))
 				}
-				app.GET("/events", func(c *goichi.Context) error {
+				app.GET("/events", func(c goichi.Context) error {
 					return c.SSE(func(s *goichi.SSEStream) error {
 						_ = s.Send(goichi.SSEEvent{Data: "a"})
 						open <- struct{}{}

@@ -24,7 +24,7 @@ func spansOf(cfg gotel.Config, target string) tracetest.SpanStubs {
 	cfg.TracerProvider = sdktrace.NewTracerProvider(sdktrace.WithSyncer(rec))
 	app := goichi.New(goichi.Config{})
 	app.Use(gotel.Middleware(cfg))
-	app.GET("/*", func(c *goichi.Context) error { return c.Text("ok") })
+	app.GET("/*", func(c goichi.Context) error { return c.Text("ok") })
 	request(app, "GET", target, "", "traceparent: "+traceparent)
 	return rec.GetSpans()
 }

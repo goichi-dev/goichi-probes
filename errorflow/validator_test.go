@@ -55,7 +55,7 @@ func TestAppValidator(t *testing.T) {
 		if timeout {
 			app.Use(middleware.Timeout(5 * time.Second))
 		}
-		app.POST("/", func(c *goichi.Context) error {
+		app.POST("/", func(c goichi.Context) error {
 			var req order
 			if seen = c.Bind(&req); seen != nil {
 				return seen
@@ -85,7 +85,7 @@ func TestAppValidator(t *testing.T) {
 
 func TestLookupQuery(t *testing.T) {
 	app := goichi.New(goichi.Config{})
-	app.GET("/", func(c *goichi.Context) error {
+	app.GET("/", func(c goichi.Context) error {
 		v, ok := c.LookupQuery("active")
 		return c.JSON(fmt.Sprintf("%s|%v", v, ok))
 	})

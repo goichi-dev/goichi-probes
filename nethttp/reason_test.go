@@ -22,9 +22,9 @@ import (
 func TestContextsEndForTheSameReason(t *testing.T) {
 	const d = 50 * time.Millisecond
 	own := errors.New("own cause")
-	set := func(make func(c *goichi.Context) (context.Context, context.CancelFunc)) goichi.Middleware {
+	set := func(make func(c goichi.Context) (context.Context, context.CancelFunc)) goichi.Middleware {
 		return func(next goichi.Handler) goichi.Handler {
-			return func(c *goichi.Context) error {
+			return func(c goichi.Context) error {
 				ctx, cancel := make(c)
 				defer cancel()
 				c.SetContext(ctx)
@@ -42,20 +42,20 @@ func TestContextsEndForTheSameReason(t *testing.T) {
 		{"Timeout", deadline, []goichi.Middleware{timeout(d)}},
 		{"two Timeouts, the outer ends first", deadline, []goichi.Middleware{timeout(d), timeout(time.Minute)}},
 		{"two Timeouts, the inner ends first", deadline, []goichi.Middleware{timeout(time.Minute), timeout(d)}},
-		{"a deadline", deadline, []goichi.Middleware{set(func(c *goichi.Context) (context.Context, context.CancelFunc) {
+		{"a deadline", deadline, []goichi.Middleware{set(func(c goichi.Context) (context.Context, context.CancelFunc) {
 			return context.WithTimeout(c.Context(), d)
 		})}},
-		{"a deadline below a value", deadline, []goichi.Middleware{set(func(c *goichi.Context) (context.Context, context.CancelFunc) {
+		{"a deadline below a value", deadline, []goichi.Middleware{set(func(c goichi.Context) (context.Context, context.CancelFunc) {
 			ctx, cancel := context.WithTimeout(c.Context(), d)
 			return context.WithValue(ctx, ctxKey{}, 1), cancel
 		})}},
-		{"a deadline on the RequestCtx", deadline, []goichi.Middleware{set(func(c *goichi.Context) (context.Context, context.CancelFunc) {
+		{"a deadline on the RequestCtx", deadline, []goichi.Middleware{set(func(c goichi.Context) (context.Context, context.CancelFunc) {
 			return context.WithTimeout(c.RequestCtx, d)
 		})}},
-		{"a deadline with a cause", "context deadline exceeded/own cause", []goichi.Middleware{set(func(c *goichi.Context) (context.Context, context.CancelFunc) {
+		{"a deadline with a cause", "context deadline exceeded/own cause", []goichi.Middleware{set(func(c goichi.Context) (context.Context, context.CancelFunc) {
 			return context.WithTimeoutCause(c.Context(), d, own)
 		})}},
-		{"cancelled with a cause, behind Timeout", "context canceled/own cause", []goichi.Middleware{set(func(c *goichi.Context) (context.Context, context.CancelFunc) {
+		{"cancelled with a cause, behind Timeout", "context canceled/own cause", []goichi.Middleware{set(func(c goichi.Context) (context.Context, context.CancelFunc) {
 			ctx, cancel := context.WithCancelCause(c.Context())
 			time.AfterFunc(d, func() { cancel(own) })
 			return ctx, func() { cancel(nil) }
@@ -75,7 +75,7 @@ func TestContextsEndForTheSameReason(t *testing.T) {
 				}
 			}
 			app := goichi.New()
-			app.GET("/goichi", func(c *goichi.Context) error { look(c.Context()); return nil }, tc.mws...)
+			app.GET("/goichi", func(c goichi.Context) error { look(c.Context()); return nil }, tc.mws...)
 			app.GET("/nethttp", goichi.WrapHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { look(r.Context()) })), tc.mws...)
 			want := tc.want + ", derived " + tc.want
 			for _, path := range []string{"/goichi", "/nethttp"} {
@@ -115,7 +115,7 @@ func TestShutdownWithContextsMadeFromTheRequestCtx(t *testing.T) {
 				_ = rw.Flush()
 				_, _ = io.Copy(io.Discard, conn)
 			})), func(next goichi.Handler) goichi.Handler {
-				return func(c *goichi.Context) error {
+				return func(c goichi.Context) error {
 					c.SetContext(context.WithValue(c.RequestCtx, ctxKey{}, 1))
 					return next(c)
 				}

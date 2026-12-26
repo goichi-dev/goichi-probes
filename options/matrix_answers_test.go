@@ -266,7 +266,7 @@ func TestLoggerInFrontOfEveryProtocol(t *testing.T) {
 func TestCacheWithAPIKeys(t *testing.T) {
 	captureLog(t)
 	own := func(next goichi.Handler) goichi.Handler {
-		return func(c *goichi.Context) error {
+		return func(c goichi.Context) error {
 			if k := c.Header("X-API-Key"); k != "k1" && k != "k2" {
 				return c.Status(401).Text("no")
 			}
@@ -297,7 +297,7 @@ func TestCacheWithAPIKeys(t *testing.T) {
 			app := goichi.New(goichi.Config{})
 			app.Use(order...)
 			runs := 0
-			app.GET("/me", func(c *goichi.Context) error { runs++; return c.Text(c.Header("X-API-Key")) })
+			app.GET("/me", func(c goichi.Context) error { runs++; return c.Text(c.Header("X-API-Key")) })
 			var got string
 			for _, h := range []string{"X-API-Key: k1", "X-API-Key: k2", "X-Nothing: 1"} {
 				got += fmt.Sprintf("%d/%d ", request(app, "GET", "/me", "", h).code, runs)
@@ -337,14 +337,14 @@ func TestProtocolMiddlewareSharesState(t *testing.T) {
 				got := make(chan string, 4)
 				s := serve(t, name, shared, func(a *goichi.App) {
 					use(a, func(next goichi.Handler) goichi.Handler {
-						return func(c *goichi.Context) error {
+						return func(c goichi.Context) error {
 							c.Set("user", "u1")
 							err := next(c)
 							got <- fmt.Sprintf("outer %v %v", c.Get("inner"), c.Private())
 							return err
 						}
 					}, middleware.JWT(middleware.JWTConfig{Secret: secret}), mid, func(next goichi.Handler) goichi.Handler {
-						return func(c *goichi.Context) error {
+						return func(c goichi.Context) error {
 							got <- fmt.Sprintf("inner %v %v %v", c.Get("user"), c.JWT()["sub"], c.Private())
 							c.Set("inner", "i1")
 							return next(c)

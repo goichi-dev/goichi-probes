@@ -54,15 +54,15 @@ var sample = user{ID: "1", Name: leak}
 func autoApp(t *testing.T, cfg goichi.DocsConfig) *goichi.App {
 	t.Helper()
 	app := goichi.New()
-	goichi.Get(app, "/users/:id", func(c *goichi.Context, in getUser) (user, error) { return sample, nil }).Summary("อ่านผู้ใช้")
-	goichi.Post(app, "/users", func(c *goichi.Context, in createUser) (user, error) { return user{Name: in.Name}, nil })
-	goichi.Delete(app, "/users/:id", func(c *goichi.Context, in getUser) (struct{}, error) { return struct{}{}, nil })
-	goichi.Put(app, "/users/:id/avatar", func(c *goichi.Context, in upload) (goichi.Reply[user], error) {
+	goichi.Get(app, "/users/:id", func(c goichi.Context, in getUser) (user, error) { return sample, nil }).Summary("อ่านผู้ใช้")
+	goichi.Post(app, "/users", func(c goichi.Context, in createUser) (user, error) { return user{Name: in.Name}, nil })
+	goichi.Delete(app, "/users/:id", func(c goichi.Context, in getUser) (struct{}, error) { return struct{}{}, nil })
+	goichi.Put(app, "/users/:id/avatar", func(c goichi.Context, in upload) (goichi.Reply[user], error) {
 		return goichi.Reply[user]{Status: 202, Body: sample}, nil
 	})
-	goichi.Get(app, "/hidden", func(c *goichi.Context, _ struct{}) (string, error) { return leak, nil }).HideDoc()
-	goichi.Get(app, "/internal/stats", func(c *goichi.Context, _ struct{}) (string, error) { return "", nil })
-	app.GET("/plain", func(c *goichi.Context) error { return c.JSON(sample) })
+	goichi.Get(app, "/hidden", func(c goichi.Context, _ struct{}) (string, error) { return leak, nil }).HideDoc()
+	goichi.Get(app, "/internal/stats", func(c goichi.Context, _ struct{}) (string, error) { return "", nil })
+	app.GET("/plain", func(c goichi.Context) error { return c.JSON(sample) })
 	cfg.Auto = true
 	app.AddDocs(cfg)
 	return app

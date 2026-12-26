@@ -37,7 +37,7 @@ type pagedOut struct {
 func TestBindReadsHeaderLists(t *testing.T) {
 	var got listHeaders
 	app := goichi.New(goichi.Config{Docs: goichi.DocsConfig{Enable: true, Auto: true}})
-	goichi.Get(app, "/lists", func(c *goichi.Context, in listHeaders) (string, error) {
+	goichi.Get(app, "/lists", func(c goichi.Context, in listHeaders) (string, error) {
 		got = in
 		return "ok", nil
 	})
@@ -130,11 +130,11 @@ func bodyProps(t *testing.T, raw json.RawMessage) map[string]json.RawMessage {
 func TestAutoDocsKeepSourceFieldsOutOfTheBody(t *testing.T) {
 	var got namedEmbed
 	app := goichi.New(goichi.Config{Docs: goichi.DocsConfig{Enable: true, Auto: true}})
-	goichi.Post(app, "/search", func(c *goichi.Context, in namedEmbed) (pagedOut, error) {
+	goichi.Post(app, "/search", func(c goichi.Context, in namedEmbed) (pagedOut, error) {
 		got = in
 		return pagedOut{in.PageFilter}, nil
 	})
-	goichi.Post(app, "/search-ptr", func(c *goichi.Context, in namedPtrEmbed) (string, error) { return "ok", nil })
+	goichi.Post(app, "/search-ptr", func(c goichi.Context, in namedPtrEmbed) (string, error) { return "ok", nil })
 	_, body := readSpec(t, app, "/docs/openapi.json")
 
 	for _, path := range []string{"/search", "/search-ptr"} {
@@ -182,8 +182,8 @@ func TestAutoDocsKeepSourceFieldsOutOfTheBody(t *testing.T) {
 func TestDocsShowNoBuildVersion(t *testing.T) {
 	for _, auto := range []bool{true, false} {
 		app := goichi.New(goichi.Config{Docs: goichi.DocsConfig{Enable: true, Auto: auto}})
-		goichi.Get(app, "/v", func(c *goichi.Context, _ struct{}) (string, error) { return "ok", nil })
-		app.GET("/plain", func(c *goichi.Context) error { return c.Text("ok") })
+		goichi.Get(app, "/v", func(c goichi.Context, _ struct{}) (string, error) { return "ok", nil })
+		app.GET("/plain", func(c goichi.Context) error { return c.Text("ok") })
 		_, body := readSpec(t, app, "/docs/openapi.json")
 		var doc struct {
 			Info struct {
