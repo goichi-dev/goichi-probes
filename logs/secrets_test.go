@@ -68,6 +68,11 @@ func TestSecretsStayOutOfTheLog(t *testing.T) {
 		"malformed": func(c goichi.Context) error {
 			return c.RedirectExternal("https://site.test/reset%zz?token=TOKENX", []string{"site.test"})
 		},
+		"no scheme": func(c goichi.Context) error {
+			return c.RedirectExternal("user:SEKRET@site.test/reset", []string{"site.test"})
+		},
+		"local userinfo": func(c goichi.Context) error { return c.Redirect("user:SEKRET@site.test/reset") },
+		"backslash":      func(c goichi.Context) error { return c.Redirect(`/\user:SEKRET@site.test/reset`) },
 		"scheme": func(c goichi.Context) error {
 			return c.RedirectExternal("ftp://user:SEKRET@site.test/reset", []string{"site.test"})
 		},
