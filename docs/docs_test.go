@@ -33,7 +33,7 @@ func get(t *testing.T, app *goichi.App, path, user, password string) (int, strin
 func TestExistingDocuments(t *testing.T) {
 	spec := []byte(swagger)
 	app := goichi.New(goichi.Config{Docs: goichi.DocsConfig{Enable: true}})
-	app.GET("/generated", func(c *goichi.Context) error { return c.JSON("ok") })
+	app.GET("/generated", func(c goichi.Context) error { return c.JSON("ok") })
 	app.AddDocs(goichi.DocsConfig{Path: "/docs/consent", Spec: spec, PageTitle: `</title><script>alert(2)</script>`})
 	app.AddDocs(goichi.DocsConfig{Path: "/docs/queue", Spec: []byte(`{"openapi":"3.1.0","info":{"title":"q","version":"1"},"paths":{}}`),
 		Middleware: []goichi.Middleware{middleware.BasicAuth(middleware.BasicAuthConfig{Users: map[string]string{"staff": "secret"}})}})

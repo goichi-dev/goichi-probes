@@ -25,7 +25,7 @@ func TestStopWithStreamsThroughTwoApps(t *testing.T) {
 			var open atomic.Int32
 			back := serve(t, func(app *goichi.App) {
 				app.Use(middleware.Timeout(5 * time.Second))
-				app.GET("/events", func(c *goichi.Context) error {
+				app.GET("/events", func(c goichi.Context) error {
 					return c.SSE(func(s *goichi.SSEStream) error {
 						open.Add(1)
 						defer open.Add(-1)
@@ -124,8 +124,8 @@ func TestRefusedUploadsWhileStreaming(t *testing.T) {
 		return ""
 	}
 	back := start(limit, func(app *goichi.App) {
-		app.POST("/up", func(c *goichi.Context) error { return c.Text(fmt.Sprint(len(c.RequestCtx.PostBody()))) })
-		app.GET("/events", func(c *goichi.Context) error {
+		app.POST("/up", func(c goichi.Context) error { return c.Text(fmt.Sprint(len(c.RequestCtx.PostBody()))) })
+		app.GET("/events", func(c goichi.Context) error {
 			return c.SSE(func(s *goichi.SSEStream) error {
 				for i := 0; ; i++ {
 					if err := s.Send(goichi.SSEEvent{Data: fmt.Sprint(i)}); err != nil {

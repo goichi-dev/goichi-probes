@@ -41,7 +41,7 @@ func newRig(t *testing.T, types []string) *rig {
 		t.Fatal(err)
 	}
 	r.app = goichi.New(goichi.Config{})
-	r.app.POST("/", func(c *goichi.Context) error {
+	r.app.POST("/", func(c goichi.Context) error {
 		file, err := c.FormFile("file")
 		if err != nil {
 			return err

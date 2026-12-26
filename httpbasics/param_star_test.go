@@ -15,14 +15,14 @@ type starIn struct {
 
 func TestUnnamedCatchAllIsReadWithParamStar(t *testing.T) {
 	app := goichi.New(goichi.Config{Docs: goichi.DocsConfig{Enable: true, Auto: true}})
-	app.GET("/bare/*", func(c *goichi.Context) error {
+	app.GET("/bare/*", func(c goichi.Context) error {
 		keys := ""
 		for _, p := range c.Params {
 			keys += p.Key
 		}
 		return c.Text(c.Param("*") + " key=" + keys)
 	})
-	goichi.Get(app, "/typed/*", func(c *goichi.Context, in starIn) (string, error) { return in.Rest, nil })
+	goichi.Get(app, "/typed/*", func(c goichi.Context, in starIn) (string, error) { return in.Rest, nil })
 
 	for _, tc := range []struct{ path, body string }{
 		{"/bare/a/b", "a/b key=*"},

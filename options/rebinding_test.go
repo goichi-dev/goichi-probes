@@ -22,8 +22,8 @@ func TestDNSRebinding(t *testing.T) {
 		}
 		app.Use(middleware.CSRF())
 		changed := 0
-		app.POST("/change", func(c *goichi.Context) error { changed++; return c.Text("changed") })
-		app.GET("/read", func(c *goichi.Context) error { return c.Text("private") })
+		app.POST("/change", func(c goichi.Context) error { changed++; return c.Text("changed") })
+		app.GET("/read", func(c goichi.Context) error { return c.Text("private") })
 		app.GET("/ws", websocket.Handle(func(c *websocket.Conn) error { return c.Write(1, []byte("private")) }))
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {

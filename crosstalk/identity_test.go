@@ -23,7 +23,7 @@ func TestVisitorsStayApart(t *testing.T) {
 	const limit = 15 * time.Millisecond
 	sessions := func() goichi.Middleware { return session.New(session.Config{Store: session.NewMemoryStore()}) }
 	once := func() goichi.Middleware {
-		return middleware.Idempotency(middleware.IdempotencyConfig{Scope: func(c *goichi.Context) string {
+		return middleware.Idempotency(middleware.IdempotencyConfig{Scope: func(c goichi.Context) string {
 			var who string
 			_, _ = session.Get(c).Get("who", &who)
 			return who
@@ -44,7 +44,7 @@ func TestVisitorsStayApart(t *testing.T) {
 			}
 			var running sync.WaitGroup
 			app := goichi.New(goichi.Config{})
-			app.POST("/login/:who", func(c *goichi.Context) error {
+			app.POST("/login/:who", func(c goichi.Context) error {
 				s := session.Get(c)
 				if err := s.Set("who", c.Param("who")); err != nil {
 					return err
@@ -54,7 +54,7 @@ func TestVisitorsStayApart(t *testing.T) {
 				}
 				return c.Text(c.Param("who"))
 			}, stack[0], stack[1])
-			app.POST("/do/:who/:n", func(c *goichi.Context) error {
+			app.POST("/do/:who/:n", func(c goichi.Context) error {
 				running.Add(1)
 				defer running.Done()
 				who, n := c.Param("who"), c.Param("n")

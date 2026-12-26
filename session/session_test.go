@@ -87,25 +87,25 @@ func newRig(t *testing.T, change func(*session.Config)) *rig {
 	}
 	r.app = goichi.New(goichi.Config{})
 	r.app.Use(session.New(cfg))
-	r.app.GET("/", func(c *goichi.Context) error { return c.JSON("home") })
-	r.app.GET("/visit", func(c *goichi.Context) error { return session.Get(c).Set("seen", true) })
-	r.app.GET("/login", func(c *goichi.Context) error {
+	r.app.GET("/", func(c goichi.Context) error { return c.JSON("home") })
+	r.app.GET("/visit", func(c goichi.Context) error { return session.Get(c).Set("seen", true) })
+	r.app.GET("/login", func(c goichi.Context) error {
 		s := session.Get(c)
 		s.Regenerate()
 		return s.Set("user", "alice")
 	})
-	r.app.GET("/logout", func(c *goichi.Context) error {
+	r.app.GET("/logout", func(c goichi.Context) error {
 		session.Get(c).Destroy()
 		return nil
 	})
-	r.app.GET("/me", func(c *goichi.Context) error {
+	r.app.GET("/me", func(c goichi.Context) error {
 		user := "nobody"
 		if _, err := session.Get(c).Get("user", &user); err != nil {
 			return err
 		}
 		return c.JSON(user)
 	})
-	r.app.GET("/slow", func(c *goichi.Context) error {
+	r.app.GET("/slow", func(c goichi.Context) error {
 		s := session.Get(c)
 		r.in <- struct{}{}
 		<-r.out

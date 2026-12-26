@@ -206,9 +206,9 @@ func TestHeadersInFrontOfTheProxy(t *testing.T) {
 	app.Use(middleware.SecurityHeaders(), middleware.CORS(middleware.CORSConfig{AllowOrigins: []string{"https://a.test"}}),
 		middleware.RateLimiter(middleware.RateLimitConfig{Limit: 5, Headers: true}))
 	app.Use(func(next goichi.Handler) goichi.Handler {
-		return func(c *goichi.Context) error { c.SetHeader("X-Own", "1"); return next(c) }
+		return func(c goichi.Context) error { c.SetHeader("X-Own", "1"); return next(c) }
 	})
-	app.GET("/plain", func(c *goichi.Context) error { return c.Text("ok") })
+	app.GET("/plain", func(c goichi.Context) error { return c.Text("ok") })
 	app.ANY("/px/*", nil, proxy.New(proxy.Config{Target: up.URL}))
 	want := request(app, "GET", "/plain", "", "Origin: https://a.test")
 	got := request(app, "GET", "/px/x", "", "Origin: https://a.test")
@@ -348,7 +348,7 @@ func TestProxyKeepsCookiesAndVary(t *testing.T) {
 	defer up.Close()
 	app := goichi.New(goichi.Config{})
 	app.Use(func(next goichi.Handler) goichi.Handler {
-		return func(c *goichi.Context) error {
+		return func(c goichi.Context) error {
 			c.RequestCtx.Response.Header.Add("Set-Cookie", "mine=1; HttpOnly")
 			c.SetHeader("Vary", "Origin")
 			c.SetHeader("X-Own", "mw")
@@ -402,7 +402,7 @@ func TestUpgradeTriesAnotherTarget(t *testing.T) {
 	defer up.Close()
 	app := goichi.New(goichi.Config{})
 	app.Use(func(next goichi.Handler) goichi.Handler {
-		return func(c *goichi.Context) error {
+		return func(c goichi.Context) error {
 			c.SetHeader("X-Request-ID", "r1")
 			return next(c)
 		}
@@ -427,7 +427,7 @@ func TestTimeoutKnowsTLS(t *testing.T) {
 	cert, key, pool := certificate(t)
 	app := goichi.New(goichi.Config{Server: goichi.ServerConfig{TLSCertFile: cert, TLSKeyFile: key}})
 	app.Use(middleware.Timeout(5 * time.Second))
-	app.GET("/cookie", func(c *goichi.Context) error {
+	app.GET("/cookie", func(c goichi.Context) error {
 		_ = c.SetCookie(goichi.Cookie{Name: "sid", Value: "1"})
 		return c.Text(c.ClientIP().String())
 	})

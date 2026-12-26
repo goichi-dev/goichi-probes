@@ -40,7 +40,7 @@ func randomText(r *rand.Rand, most int) string {
 
 // randomHandler answers in the way the X-Seed header asks for: headers, cookies,
 // every kind of body, errors and panics.
-func randomHandler(c *goichi.Context) error {
+func randomHandler(c goichi.Context) error {
 	seed, _ := strconv.ParseUint(c.Header("X-Seed"), 10, 64)
 	r := rand.New(rand.NewPCG(seed, 7))
 	res := &c.RequestCtx.Response
@@ -196,7 +196,7 @@ func TestMiddlewareLeavesAnswersAlone(t *testing.T) {
 	build := func(mws ...goichi.Middleware) *goichi.App {
 		app := goichi.New()
 		app.Use(func(next goichi.Handler) goichi.Handler {
-			return func(c *goichi.Context) (err error) {
+			return func(c goichi.Context) (err error) {
 				c.Set("outer", "yes")
 				defer func() {
 					state := "panicked"
@@ -266,10 +266,10 @@ func TestMiddlewareLeavesAnswersAlone(t *testing.T) {
 
 	limit := middleware.Timeout(time.Minute)
 	idem := func() goichi.Middleware {
-		return middleware.Idempotency(middleware.IdempotencyConfig{Methods: []string{"GET", "HEAD", "POST", "PUT"}, Scope: func(*goichi.Context) string { return "" }})
+		return middleware.Idempotency(middleware.IdempotencyConfig{Methods: []string{"GET", "HEAD", "POST", "PUT"}, Scope: func(goichi.Context) string { return "" }})
 	}
 	cache := func() goichi.Middleware {
-		return middleware.Cache(middleware.CacheConfig{TTL: time.Minute, KeyFunc: func(c *goichi.Context) string { return c.Header("X-Seed") }})
+		return middleware.Cache(middleware.CacheConfig{TTL: time.Minute, KeyFunc: func(c goichi.Context) string { return c.Header("X-Seed") }})
 	}
 	sess := func() goichi.Middleware { return session.New(session.Config{Store: session.NewMemoryStore()}) }
 	zipped := []string{"Vary", "Etag", "Accept-Ranges"}

@@ -60,12 +60,12 @@ func gateway(t *testing.T, target string, seen chan string) string {
 	_ = ln.Close()
 	app := goichi.New(goichi.Config{})
 	guard := func(next goichi.Handler) goichi.Handler {
-		return func(c *goichi.Context) error {
+		return func(c goichi.Context) error {
 			seen <- string(c.RequestCtx.Path())
 			return next(c)
 		}
 	}
-	app.ANY("/api/*", func(c *goichi.Context) error { return nil }, guard, proxy.New(proxy.Config{Target: "http://" + target, WebSocket: true, Timeout: 2 * time.Second}))
+	app.ANY("/api/*", func(c goichi.Context) error { return nil }, guard, proxy.New(proxy.Config{Target: "http://" + target, WebSocket: true, Timeout: 2 * time.Second}))
 	go func() { _ = app.Listen(addr) }()
 	for range 200 {
 		if c, err := net.Dial("tcp", addr); err == nil {
@@ -186,7 +186,7 @@ func TestMultipartBodiesReachTheUpstream(t *testing.T) {
 	addr := gl.Addr().String()
 	_ = gl.Close()
 	app := goichi.New(goichi.Config{})
-	app.POST("/api/*", func(c *goichi.Context) error { return nil }, proxy.New(proxy.Config{Target: "http://" + ln.Addr().String(), Timeout: 2 * time.Second}))
+	app.POST("/api/*", func(c goichi.Context) error { return nil }, proxy.New(proxy.Config{Target: "http://" + ln.Addr().String(), Timeout: 2 * time.Second}))
 	go func() { _ = app.Listen(addr) }()
 	for range 200 {
 		if c, err := net.Dial("tcp", addr); err == nil {

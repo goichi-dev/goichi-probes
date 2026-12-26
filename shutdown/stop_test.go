@@ -21,7 +21,7 @@ import (
 func TestStop(t *testing.T) {
 	entered := make(chan struct{})
 	s := start(t, goichi.ServerConfig{}, func(a *goichi.App) {
-		a.GET("/slow", func(c *goichi.Context) error {
+		a.GET("/slow", func(c goichi.Context) error {
 			close(entered)
 			time.Sleep(limit)
 			return c.JSON("done")
@@ -78,7 +78,7 @@ func TestStopFromAHandler(t *testing.T) {
 	var s *server
 	stopped := make(chan error, 1)
 	s = start(t, goichi.ServerConfig{}, func(a *goichi.App) {
-		a.GET("/stop", func(c *goichi.Context) error {
+		a.GET("/stop", func(c goichi.Context) error {
 			go func() { stopped <- a.Stop() }()
 			time.Sleep(100 * time.Millisecond)
 			return c.JSON("stopping")
@@ -116,7 +116,7 @@ func TestStopHasTheTimeOfASignal(t *testing.T) {
 			app := goichi.New(goichi.Config{Server: tc.cfg})
 			var hooks atomic.Int32
 			app.OnShutdown(func() { hooks.Add(1) })
-			app.GET("/never", func(c *goichi.Context) error { close(entered); <-never; return nil })
+			app.GET("/never", func(c goichi.Context) error { close(entered); <-never; return nil })
 			addr := fmt.Sprintf("127.0.0.1:%d", freePort(t))
 			listen := app.Listen
 			if tc.graceful {
@@ -214,9 +214,9 @@ func TestListenSaysWhyItDoesNotServe(t *testing.T) {
 			var out logBuffer
 			log.SetOutput(&out)
 			app := goichi.New(goichi.Config{Server: tc.cfg})
-			app.GET("/ok", func(c *goichi.Context) error { return c.JSON("ok") })
+			app.GET("/ok", func(c goichi.Context) error { return c.JSON("ok") })
 			entered := make(chan struct{}, 1)
-			app.GET("/never", func(c *goichi.Context) error { entered <- struct{}{}; <-never; return nil })
+			app.GET("/never", func(c goichi.Context) error { entered <- struct{}{}; <-never; return nil })
 			addr := tc.addr
 			if addr == "" {
 				addr = fmt.Sprintf("127.0.0.1:%d", freePort(t))

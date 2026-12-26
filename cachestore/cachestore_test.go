@@ -85,23 +85,23 @@ type instance struct {
 func newInstance(cfg middleware.CacheConfig, runs *atomic.Int64) instance {
 	app := goichi.New(goichi.Config{})
 	cache := middleware.Cache(cfg)
-	answer := func(c *goichi.Context) error {
+	answer := func(c goichi.Context) error {
 		n := runs.Add(1)
 		return c.Text("run " + strconv.FormatInt(n, 10) + " " + c.Path())
 	}
 	app.GET("/price", answer, cache)
-	app.GET("/big", func(c *goichi.Context) error { runs.Add(1); return c.Text(strings.Repeat("x", 2048)) }, cache)
-	app.GET("/cookie", func(c *goichi.Context) error {
+	app.GET("/big", func(c goichi.Context) error { runs.Add(1); return c.Text(strings.Repeat("x", 2048)) }, cache)
+	app.GET("/cookie", func(c goichi.Context) error {
 		runs.Add(1)
 		c.SetCookie(goichi.Cookie{Name: "s", Value: "user-1"})
 		return c.Text("yours")
 	}, cache)
-	app.GET("/nostore", func(c *goichi.Context) error {
+	app.GET("/nostore", func(c goichi.Context) error {
 		runs.Add(1)
 		c.SetHeader("Cache-Control", "no-store")
 		return c.Text("fresh")
 	}, cache)
-	app.GET("/fail", func(c *goichi.Context) error { runs.Add(1); return c.Status(500).Text("oops") }, cache)
+	app.GET("/fail", func(c goichi.Context) error { runs.Add(1); return c.Status(500).Text("oops") }, cache)
 	return instance{app, runs}
 }
 

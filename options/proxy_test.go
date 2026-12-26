@@ -45,7 +45,7 @@ func TestProxyOptions(t *testing.T) {
 	if a := through(proxy.Config{Target: up.URL, StripPrefix: "/a", AddPrefix: "/b/"}, "/a/x?q=1"); a.body != "/b/x?q=1" {
 		t.Error("AddPrefix", a)
 	}
-	a := through(proxy.Config{Target: up.URL, ModifyRequest: func(_ *goichi.Context, r *fasthttp.Request) { r.Header.Set("X-Added", "yes") }, ModifyResponse: func(_ *goichi.Context, r *fasthttp.Response) { r.Header.Set("X-Seen", "1") }}, "/x")
+	a := through(proxy.Config{Target: up.URL, ModifyRequest: func(_ goichi.Context, r *fasthttp.Request) { r.Header.Set("X-Added", "yes") }, ModifyResponse: func(_ goichi.Context, r *fasthttp.Response) { r.Header.Set("X-Seen", "1") }}, "/x")
 	if a.body != "/x yes" || a.header.Get("X-Seen") != "1" {
 		t.Error("ModifyRequest, ModifyResponse", a)
 	}

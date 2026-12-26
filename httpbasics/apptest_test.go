@@ -24,8 +24,8 @@ func TestAppTestSeesWhatAClientSees(t *testing.T) {
 	const limit = 1 << 20
 	app := goichi.New()
 	app.Config.Server.MaxRequestBodySize = limit
-	app.POST("/", func(c *goichi.Context) error { return c.Text(fmt.Sprint("got ", len(c.Body()))) })
-	app.GET("/hints", func(c *goichi.Context) error {
+	app.POST("/", func(c goichi.Context) error { return c.Text(fmt.Sprint("got ", len(c.Body()))) })
+	app.GET("/hints", func(c goichi.Context) error {
 		c.SetHeader("Link", "</a.css>; rel=preload")
 		if err := c.RequestCtx.EarlyHints(); err != nil {
 			return err

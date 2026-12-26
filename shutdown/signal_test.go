@@ -37,8 +37,8 @@ func TestMain(m *testing.M) {
 	}
 	app := goichi.New(goichi.Config{Server: goichi.ServerConfig{Multiprocess: mode == "children", NumChildren: 2}})
 	app.OnShutdown(func() { fmt.Println("HOOK", os.Getpid()) })
-	app.GET("/ok", func(c *goichi.Context) error { return c.JSON("ok") })
-	app.GET("/stop", func(c *goichi.Context) error {
+	app.GET("/ok", func(c goichi.Context) error { return c.JSON("ok") })
+	app.GET("/stop", func(c goichi.Context) error {
 		go func() { _ = app.Stop() }()
 		return c.JSON(os.Getpid())
 	})
@@ -56,13 +56,13 @@ func TestMain(m *testing.M) {
 			return nil
 		}
 	}
-	app.GET("/work", func(c *goichi.Context) error {
+	app.GET("/work", func(c goichi.Context) error {
 		if err := work(c.Context()); err != nil {
 			return err
 		}
 		return c.JSON("done")
 	})
-	app.GET("/limited", func(c *goichi.Context) error {
+	app.GET("/limited", func(c goichi.Context) error {
 		if err := work(c.Context()); err != nil {
 			return err
 		}

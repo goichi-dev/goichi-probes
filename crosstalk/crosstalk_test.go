@@ -81,20 +81,20 @@ func upstream(t *testing.T) string {
 func server(t *testing.T, mixed *atomic.Int32) string {
 	up := upstream(t)
 	app := goichi.New(goichi.Config{})
-	own := func(c *goichi.Context) string {
+	own := func(c goichi.Context) string {
 		return seen(c.Param("who"), c.Query("q"), string(c.RequestCtx.Request.Header.Peek("X-Who")), string(c.RequestCtx.PostBody()))
 	}
-	echo := func(c *goichi.Context) error { return c.Text(own(c)) }
+	echo := func(c goichi.Context) error { return c.Text(own(c)) }
 	app.GET("/direct/:who", echo)
 	app.POST("/direct/:who", echo)
-	app.POST("/bind/:who", func(c *goichi.Context) error {
+	app.POST("/bind/:who", func(c goichi.Context) error {
 		var n note
 		if err := c.Bind(&n); err != nil {
 			return err
 		}
 		return c.JSON(note{Who: seen(c.Param("who"), c.Query("q"), n.Who, "")})
 	})
-	app.GET("/timeout/:who", func(c *goichi.Context) error {
+	app.GET("/timeout/:who", func(c goichi.Context) error {
 		before := own(c)
 		time.Sleep(time.Duration(rand.IntN(8)) * time.Millisecond)
 		if after := own(c); after != before || strings.HasPrefix(after, "MIXED") {
@@ -102,11 +102,11 @@ func server(t *testing.T, mixed *atomic.Int32) string {
 		}
 		return c.Text(before)
 	}, middleware.Timeout(4*time.Millisecond))
-	app.GET("/big/:who", func(c *goichi.Context) error { return c.Text(strings.Repeat(own(c)+" ", 400)) },
+	app.GET("/big/:who", func(c goichi.Context) error { return c.Text(strings.Repeat(own(c)+" ", 400)) },
 		middleware.Compress(), middleware.ETag())
 	app.GET("/cache/:who", echo, middleware.Cache(middleware.CacheConfig{TTL: time.Millisecond}))
 	sessions := session.New(session.Config{Store: session.NewMemoryStore()})
-	app.GET("/login/:who", func(c *goichi.Context) error {
+	app.GET("/login/:who", func(c goichi.Context) error {
 		s := session.Get(c)
 		s.Regenerate()
 		if err := s.Set("who", own(c)); err != nil {
@@ -114,12 +114,12 @@ func server(t *testing.T, mixed *atomic.Int32) string {
 		}
 		return c.Text(own(c))
 	}, sessions)
-	app.GET("/me/:who", func(c *goichi.Context) error {
+	app.GET("/me/:who", func(c goichi.Context) error {
 		var who string
 		_, _ = session.Get(c).Get("who", &who)
 		return c.Text(who)
 	}, sessions)
-	app.GET("/sse/:who", func(c *goichi.Context) error {
+	app.GET("/sse/:who", func(c goichi.Context) error {
 		who := own(c)
 		return c.SSE(func(s *goichi.SSEStream) error {
 			time.Sleep(time.Duration(rand.IntN(3)) * time.Millisecond)
@@ -138,7 +138,7 @@ func server(t *testing.T, mixed *atomic.Int32) string {
 		}
 		return nil
 	}), func(next goichi.Handler) goichi.Handler {
-		return func(c *goichi.Context) error {
+		return func(c goichi.Context) error {
 			c.Set("who", string(c.RequestCtx.Request.Header.Peek("X-Who")))
 			return next(c)
 		}
@@ -147,7 +147,7 @@ func server(t *testing.T, mixed *atomic.Int32) string {
 	app.ANY("/proxy/*", nil, px)
 	app.ANY("/slowproxy/*", nil, middleware.Timeout(3*time.Second), px)
 	out := httpclient.New(httpclient.Config{AllowNetworks: []string{"127.0.0.1/32"}})
-	app.GET("/out/:who", func(c *goichi.Context) error {
+	app.GET("/out/:who", func(c goichi.Context) error {
 		who := own(c)
 		res, err := out.Do(c.Context(), &httpclient.Request{Method: "POST", URL: up + "/" + who + "?q=" + who,
 			Header: map[string]string{"X-Who": who}, Body: []byte(who)})

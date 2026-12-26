@@ -23,7 +23,7 @@ func send(t *testing.T, cfg middleware.CORSConfig, method, origin string) *http.
 	t.Helper()
 	app := goichi.New(goichi.Config{})
 	app.Use(middleware.CORS(cfg))
-	app.GET("/", func(c *goichi.Context) error { return c.JSON("data") })
+	app.GET("/", func(c goichi.Context) error { return c.JSON("data") })
 	req := httptest.NewRequest(method, "/", nil)
 	if origin != "" {
 		req.Header.Set("Origin", origin)

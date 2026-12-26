@@ -25,7 +25,7 @@ func started(app *goichi.App) error {
 }
 
 func TestAnAppWithoutItsJWTKeyDoesNotStart(t *testing.T) {
-	ok := func(c *goichi.Context) error { return c.Text("ok") }
+	ok := func(c goichi.Context) error { return c.Text("ok") }
 	key := strings.Repeat("s", 32)
 	plain := func(app *goichi.App) { app.GET("/open", ok) }
 	for _, c := range []struct {
@@ -50,7 +50,7 @@ func TestAnAppWithoutItsJWTKeyDoesNotStart(t *testing.T) {
 		{"Audience only", middleware.JWTConfig{Audience: "me"}, plain, "no key"},
 		{"TokenLookup only", middleware.JWTConfig{TokenLookup: "query:token"}, plain, "no key"},
 		{"Leeway only", middleware.JWTConfig{Leeway: time.Second}, plain, "no key"},
-		{"ErrorHandler only", middleware.JWTConfig{ErrorHandler: func(*goichi.Context, string) error { return nil }}, plain, "no key"},
+		{"ErrorHandler only", middleware.JWTConfig{ErrorHandler: func(goichi.Context, string) error { return nil }}, plain, "no key"},
 		{"NoAuth", middleware.JWTConfig{}, func(app *goichi.App) { app.GET("/open", ok).NoAuth() }, "GET /open is marked NoAuth"},
 		{"NoAuth and HideDoc", middleware.JWTConfig{}, func(app *goichi.App) { app.POST("/open", ok).NoAuth().HideDoc() }, "POST /open is marked NoAuth"},
 		{"NoAuth in a group", middleware.JWTConfig{}, func(app *goichi.App) {

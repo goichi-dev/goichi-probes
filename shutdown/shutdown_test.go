@@ -52,7 +52,7 @@ func start(t *testing.T, cfg goichi.ServerConfig, setup func(*goichi.App)) *serv
 	s := &server{App: goichi.New(goichi.Config{Server: cfg}), listen: make(chan error, 1)}
 	s.addr = fmt.Sprintf("127.0.0.1:%d", freePort(t))
 	s.OnShutdown(func() { s.hooks.Add(1) })
-	s.GET("/ok", func(c *goichi.Context) error { return c.JSON("ok") })
+	s.GET("/ok", func(c goichi.Context) error { return c.JSON("ok") })
 	if setup != nil {
 		setup(s.App)
 	}
@@ -123,7 +123,7 @@ func TestRunningRequestFinishes(t *testing.T) {
 				if mux {
 					a.RegisterProtocol(websocket.NewWebSocketServer(websocket.WebSocketConfig{Path: "/ws"}))
 				}
-				a.GET("/slow", func(c *goichi.Context) error {
+				a.GET("/slow", func(c goichi.Context) error {
 					close(entered)
 					<-release
 					if s.hooks.Load() != 0 {
@@ -192,7 +192,7 @@ func TestClientsCannotHoldTheServer(t *testing.T) {
 			never := make(chan struct{})
 			t.Cleanup(func() { close(never) })
 			s := start(t, goichi.ServerConfig{}, func(a *goichi.App) {
-				a.GET("/never", func(c *goichi.Context) error { <-never; return nil })
+				a.GET("/never", func(c goichi.Context) error { <-never; return nil })
 			})
 			want := attack(t, s)
 			time.Sleep(100 * time.Millisecond)
@@ -384,7 +384,7 @@ func TestShutdownLetsRequestsFinish(t *testing.T) {
 	var streamEnded, lateEnded, polledEnded atomic.Int64
 	running := make(chan struct{}, 4)
 	s := start(t, goichi.ServerConfig{}, func(app *goichi.App) {
-		app.GET("/work", func(c *goichi.Context) error {
+		app.GET("/work", func(c goichi.Context) error {
 			ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
 			defer cancel()
 			running <- struct{}{}
@@ -398,13 +398,13 @@ func TestShutdownLetsRequestsFinish(t *testing.T) {
 			}
 			return c.JSON("done")
 		})
-		app.GET("/late", func(c *goichi.Context) error {
+		app.GET("/late", func(c goichi.Context) error {
 			running <- struct{}{}
 			<-c.Context().Done()
 			lateEnded.Store(time.Now().UnixNano())
 			return nil
 		})
-		app.GET("/polled", func(c *goichi.Context) error {
+		app.GET("/polled", func(c goichi.Context) error {
 			running <- struct{}{}
 			for end := time.Now().Add(10 * time.Second); c.Context().Err() == nil && time.Now().Before(end); {
 				time.Sleep(5 * time.Millisecond)
@@ -412,7 +412,7 @@ func TestShutdownLetsRequestsFinish(t *testing.T) {
 			polledEnded.Store(time.Now().UnixNano())
 			return nil
 		})
-		app.GET("/stream", func(c *goichi.Context) error {
+		app.GET("/stream", func(c goichi.Context) error {
 			ctx := c.Context()
 			c.RequestCtx.SetBodyStreamWriter(func(w *bufio.Writer) {
 				_, _ = w.WriteString("a")

@@ -101,7 +101,7 @@ func pairLayers() []layer {
 		{name: "own auth", login: true,
 			use: func() goichi.Middleware {
 				return func(next goichi.Handler) goichi.Handler {
-					return func(c *goichi.Context) error {
+					return func(c goichi.Context) error {
 						if u := c.Header("X-User-Token"); u != "t-alice" && u != "t-bob" {
 							return c.Unauthorized("no")
 						}
@@ -113,7 +113,7 @@ func pairLayers() []layer {
 			good: func(who string) []string { return []string{"X-User-Token: t-" + who} }, bad: []string{"", "X-User-Token: t-eve"}},
 		{name: "CSRF", use: func() goichi.Middleware { return middleware.CSRF() }, good: none, bad: []string{"Sec-Fetch-Site: cross-site"}},
 		{name: "Webhook", use: func() goichi.Middleware {
-			return middleware.Webhook(middleware.WebhookConfig{Secrets: []string{"s"}, Scheme: func(c *goichi.Context, _ []byte, _ time.Time, _ time.Duration) bool {
+			return middleware.Webhook(middleware.WebhookConfig{Secrets: []string{"s"}, Scheme: func(c goichi.Context, _ []byte, _ time.Time, _ time.Duration) bool {
 				return c.Header("X-Sig") == "good"
 			}})
 		}, good: func(string) []string { return []string{"X-Sig: good"} }, bad: []string{"", "X-Sig: bad"}},
@@ -131,7 +131,7 @@ func pairLayers() []layer {
 		plain("BodyLimit", func() goichi.Middleware { return middleware.BodyLimit(1000) }),
 		plain("RateLimit", func() goichi.Middleware { return middleware.RateLimit(100000, time.Hour) }),
 		plain("RateLimiter", func() goichi.Middleware {
-			return middleware.RateLimiter(middleware.RateLimitConfig{Limit: 100000, Headers: true, Key: func(c *goichi.Context) string { s, _ := c.JWT()["sub"].(string); return s }})
+			return middleware.RateLimiter(middleware.RateLimitConfig{Limit: 100000, Headers: true, Key: func(c goichi.Context) string { s, _ := c.JWT()["sub"].(string); return s }})
 		}),
 		plain("CORS", func() goichi.Middleware {
 			return middleware.CORS(middleware.CORSConfig{AllowOrigins: []string{"https://site.example"}})
@@ -149,26 +149,26 @@ func pairLayers() []layer {
 
 // pairPaths answer with the name of who asks, so an answer in the wrong hands shows.
 var pairPaths = map[string]goichi.Handler{
-	"/text": func(c *goichi.Context) error { return c.Text("for " + c.Header("X-Who")) },
-	"/big": func(c *goichi.Context) error {
+	"/text": func(c goichi.Context) error { return c.Text("for " + c.Header("X-Who")) },
+	"/big": func(c goichi.Context) error {
 		return c.JSON(map[string]string{"for": c.Header("X-Who"), "pad": strings.Repeat("0123456789 ", 700)})
 	},
-	"/made": func(c *goichi.Context) error {
+	"/made": func(c goichi.Context) error {
 		c.SetHeader("Location", "/things/"+c.Header("X-Who"))
 		return c.Status(201).JSON(map[string]string{"for": c.Header("X-Who")})
 	},
-	"/none": func(c *goichi.Context) error { return c.NoContent() },
-	"/file": func(c *goichi.Context) error {
+	"/none": func(c goichi.Context) error { return c.NoContent() },
+	"/file": func(c goichi.Context) error {
 		c.SetHeader("Content-Disposition", `attachment; filename="a.html"`)
 		c.SetHeader("Content-Security-Policy", "sandbox")
 		return c.HTML("<script>for " + c.Header("X-Who") + "</script>")
 	},
-	"/conflict": func(c *goichi.Context) error {
+	"/conflict": func(c goichi.Context) error {
 		return &goichi.HTTPError{Status: 409, Message: "conflict of " + c.Header("X-Who")}
 	},
-	"/fail":  func(*goichi.Context) error { return fmt.Errorf("secret detail") },
-	"/panic": func(*goichi.Context) error { panic("secret detail") },
-	"/stream": func(c *goichi.Context) error {
+	"/fail":  func(goichi.Context) error { return fmt.Errorf("secret detail") },
+	"/panic": func(goichi.Context) error { panic("secret detail") },
+	"/stream": func(c goichi.Context) error {
 		who := strings.Clone(c.Header("X-Who"))
 		return c.SSE(func(s *goichi.SSEStream) error { return s.Send(goichi.SSEEvent{Data: "for " + who}) })
 	},
@@ -192,7 +192,7 @@ func newStack(front goichi.Middleware, layers ...layer) *stack {
 	}
 	g := s.app.Group("", mws...)
 	for path, h := range pairPaths {
-		counted := func(c *goichi.Context) error {
+		counted := func(c goichi.Context) error {
 			s.mu.Lock()
 			s.runs++
 			s.mu.Unlock()
@@ -321,7 +321,7 @@ func stackProblems(layers ...layer) (problems []string) {
 	logger := middleware.Logger(middleware.LoggerConfig{Logger: slog.New(seen)})
 	front := func(next goichi.Handler) goichi.Handler {
 		inner := logger(next)
-		return func(c *goichi.Context) error { c.SetHeader("X-Front", "1"); return inner(c) }
+		return func(c goichi.Context) error { c.SetHeader("X-Front", "1"); return inner(c) }
 	}
 	s := newStack(front, layers...)
 	login, once := false, false
@@ -487,8 +487,8 @@ func TestCacheStoreKeepsHeaders(t *testing.T) {
 	app := goichi.New()
 	app.Use(middleware.Cache(middleware.CacheConfig{Store: store}))
 	runs := 0
-	app.GET("/file", func(c *goichi.Context) error { runs++; return pairPaths["/file"](c) })
-	app.GET("/text", func(c *goichi.Context) error { runs++; return c.Text("plain") })
+	app.GET("/file", func(c goichi.Context) error { runs++; return pairPaths["/file"](c) })
+	app.GET("/text", func(c goichi.Context) error { runs++; return c.Text("plain") })
 	for range 2 {
 		if a := request(app, "GET", "/file", ""); a.header.Get("Content-Disposition") != `attachment; filename="a.html"` || a.header.Get("Content-Security-Policy") != "sandbox" || !strings.HasPrefix(a.body, "<script>") {
 			t.Errorf("from the store: %+v", a)
@@ -521,7 +521,7 @@ func TestSessionAndCache(t *testing.T) {
 			slices.Reverse(mws)
 		}
 		n := 0
-		app.GET("/", func(c *goichi.Context) error {
+		app.GET("/", func(c goichi.Context) error {
 			n++
 			if err := session.Get(c).Set("cart", n); err != nil {
 				return err
@@ -556,8 +556,8 @@ func TestStreamsBehindTimeout(t *testing.T) {
 	late, ended := closing{strings.NewReader("late"), make(chan struct{})}, make(chan struct{})
 	app := goichi.New()
 	app.Use(middleware.Timeout(150 * time.Millisecond))
-	app.GET("/file", func(c *goichi.Context) error { return c.SendFile(dir, "big.bin") })
-	app.GET("/slow-events", func(c *goichi.Context) error {
+	app.GET("/file", func(c goichi.Context) error { return c.SendFile(dir, "big.bin") })
+	app.GET("/slow-events", func(c goichi.Context) error {
 		return c.SSE(func(s *goichi.SSEStream) error {
 			for i := range 4 {
 				time.Sleep(100 * time.Millisecond)
@@ -568,12 +568,12 @@ func TestStreamsBehindTimeout(t *testing.T) {
 			return nil
 		})
 	})
-	app.GET("/late", func(c *goichi.Context) error {
+	app.GET("/late", func(c goichi.Context) error {
 		time.Sleep(300 * time.Millisecond)
 		c.RequestCtx.Response.SetBodyStream(late, 4)
 		return nil
 	})
-	app.GET("/open", func(c *goichi.Context) error {
+	app.GET("/open", func(c goichi.Context) error {
 		return c.SSE(func(s *goichi.SSEStream) error {
 			defer close(ended)
 			_ = s.Send(goichi.SSEEvent{Data: "open"})

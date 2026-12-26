@@ -21,7 +21,7 @@ type uploadIn struct {
 
 func TestDocsShowFormFieldsOfEmbeddedPointersOptional(t *testing.T) {
 	app := goichi.New(goichi.Config{Docs: goichi.DocsConfig{Enable: true, Auto: true}})
-	goichi.Post(app, "/upload", func(c *goichi.Context, in uploadIn) (string, error) {
+	goichi.Post(app, "/upload", func(c goichi.Context, in uploadIn) (string, error) {
 		if in.uploadNote != nil {
 			return in.Note, nil
 		}

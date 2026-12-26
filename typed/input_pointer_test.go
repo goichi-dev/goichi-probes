@@ -58,14 +58,14 @@ type plainField struct {
 // does. What it wrote for one request must never be in a later request's input.
 func TestTypedInputPointerIsNotReused(t *testing.T) {
 	app := goichi.New()
-	goichi.Post(app, "/whole", func(c *goichi.Context, in lazyJSON) (string, error) { return in.cache + in.text(), nil })
-	goichi.Post(app, "/field", func(c *goichi.Context, in lazyField) (string, error) {
+	goichi.Post(app, "/whole", func(c goichi.Context, in lazyJSON) (string, error) { return in.cache + in.text(), nil })
+	goichi.Post(app, "/field", func(c goichi.Context, in lazyField) (string, error) {
 		return in.Body.cache + in.Body.text(), nil
 	})
-	goichi.Post(app, "/array", func(c *goichi.Context, in lazyArray) (string, error) {
+	goichi.Post(app, "/array", func(c goichi.Context, in lazyArray) (string, error) {
 		return in.Body[1].cache + in.Body[1].text(), nil
 	})
-	goichi.Post(app, "/text", func(c *goichi.Context, in lazyEmbedded) (string, error) {
+	goichi.Post(app, "/text", func(c goichi.Context, in lazyEmbedded) (string, error) {
 		return in.Inner.Body.lazy.cache + in.Inner.Body.lazy.text(), nil
 	})
 	for _, tc := range []struct{ path, before, after, quote string }{
@@ -99,7 +99,7 @@ func TestTypedInputCodecPointerIsNotReused(t *testing.T) {
 		kept, _ = v.(*plainField)
 		return json.Unmarshal(b, v)
 	}}})
-	goichi.Post(app, "/codec", func(c *goichi.Context, in plainField) (string, error) {
+	goichi.Post(app, "/codec", func(c goichi.Context, in plainField) (string, error) {
 		before := in.cache
 		if kept == nil {
 			t.Error("the app's codec did not decode the body")

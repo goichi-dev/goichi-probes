@@ -139,7 +139,7 @@ func TestMiddlewareInFrontOfEveryProtocol(t *testing.T) {
 				var runs atomic.Int64
 				s := serve(t, name, shared, func(a *goichi.App) {
 					a.UseAll(func(next goichi.Handler) goichi.Handler {
-						return func(c *goichi.Context) error { runs.Add(1); return next(c) }
+						return func(c goichi.Context) error { runs.Add(1); return next(c) }
 					})
 				})
 				if _, head := s.call(t, s.path()); runs.Load() != 1 || !strings.Contains(strings.ToLower(head), "x-content-type-options: nosniff") {
@@ -161,14 +161,14 @@ func TestMiddlewareInFrontOfEveryProtocol(t *testing.T) {
 				}
 
 				s = serve(t, name, shared, func(a *goichi.App) {
-					a.UseAll(func(goichi.Handler) goichi.Handler { return func(*goichi.Context) error { panic("secret detail") } })
+					a.UseAll(func(goichi.Handler) goichi.Handler { return func(goichi.Context) error { panic("secret detail") } })
 				})
 				if code, head := s.call(t, s.path()); code != "500" || s.reached.Load() != 0 || strings.Contains(head, "secret") {
 					t.Errorf("a panic in a middleware: status %s, reached %d", code, s.reached.Load())
 				}
 				s = serve(t, name, shared, func(a *goichi.App) {
 					a.UseAll(func(goichi.Handler) goichi.Handler {
-						return func(*goichi.Context) error { return fmt.Errorf("secret detail") }
+						return func(goichi.Context) error { return fmt.Errorf("secret detail") }
 					})
 				})
 				if code, _ := s.call(t, s.path()); code != "500" || s.reached.Load() != 0 {
@@ -290,7 +290,7 @@ func TestIdempotencyBeforeAuth(t *testing.T) {
 		auth(app)
 		runs := 0
 		app.Use(middleware.Idempotency(middleware.IdempotencyConfig{}))
-		app.POST("/p", func(c *goichi.Context) error { runs++; return c.Text("ok") })
+		app.POST("/p", func(c goichi.Context) error { runs++; return c.Text("ok") })
 		var got string
 		for _, h := range []string{a, a, b, "X-Nothing: 1"} {
 			got += fmt.Sprintf("%d/%d ", request(app, "POST", "/p", "{}", h, key).code, runs)

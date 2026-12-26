@@ -111,7 +111,7 @@ func held() (net.Listener, int, error) {
 
 func serve(app *goichi.App) (string, error) {
 	id := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
-	app.GET("/probe-owner", func(c *goichi.Context) error {
+	app.GET("/probe-owner", func(c goichi.Context) error {
 		c.RequestCtx.SetBodyString(id)
 		return nil
 	})
@@ -180,8 +180,8 @@ func timeoutPanic() error {
 	app := goichi.New(goichi.Config{})
 	prom := middleware.NewPrometheus()
 	app.Use(prom.Middleware())
-	app.GET("/panic", func(c *goichi.Context) error { panic(boom) }, middleware.Timeout(time.Second))
-	app.GET("/ok", func(c *goichi.Context) error { return c.JSON("ok") }, middleware.Timeout(time.Second))
+	app.GET("/panic", func(c goichi.Context) error { panic(boom) }, middleware.Timeout(time.Second))
+	app.GET("/ok", func(c goichi.Context) error { return c.JSON("ok") }, middleware.Timeout(time.Second))
 	app.GET("/metrics", prom.Handler())
 	addr, err := serve(app)
 	if err != nil {
@@ -207,7 +207,7 @@ func timeoutPanic() error {
 
 func timeoutLatePanic() error {
 	app := goichi.New(goichi.Config{})
-	app.GET("/late", func(c *goichi.Context) error {
+	app.GET("/late", func(c goichi.Context) error {
 		<-c.Context().Done()
 		time.Sleep(50 * time.Millisecond)
 		panic(boom)
@@ -226,7 +226,7 @@ func timeoutLatePanic() error {
 func timeoutLocals() error {
 	app := goichi.New(goichi.Config{})
 	app.Use(func(next goichi.Handler) goichi.Handler {
-		return func(c *goichi.Context) error {
+		return func(c goichi.Context) error {
 			c.Set("before", 1)
 			err := next(c)
 			if c.Get("inside") != nil && c.Get("before") != 2 {
@@ -238,13 +238,13 @@ func timeoutLocals() error {
 			return err
 		}
 	})
-	app.GET("/late", func(c *goichi.Context) error {
+	app.GET("/late", func(c goichi.Context) error {
 		for end := time.Now().Add(150 * time.Millisecond); time.Now().Before(end); {
 			c.Set("late", end)
 		}
 		return nil
 	}, middleware.Timeout(20*time.Millisecond))
-	app.GET("/ok", func(c *goichi.Context) error {
+	app.GET("/ok", func(c goichi.Context) error {
 		c.Set("inside", 1)
 		c.Set("before", 2)
 		return c.JSON("ok")
@@ -264,7 +264,7 @@ func timeoutLocals() error {
 func timeoutSession() error {
 	app := goichi.New(goichi.Config{})
 	app.Use(session.New(session.Config{Store: session.NewMemoryStore()}))
-	app.GET("/late", func(c *goichi.Context) error {
+	app.GET("/late", func(c goichi.Context) error {
 		s := session.Get(c)
 		for i := 0; c.Context().Err() == nil || i%5000 != 0; i++ {
 			if err := s.Set(fmt.Sprint(i%5000), i); err != nil {

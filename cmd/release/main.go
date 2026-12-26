@@ -20,14 +20,14 @@ type in struct {
 
 func web(trusted []string) *goichi.App {
 	app := goichi.New(goichi.Config{Server: goichi.ServerConfig{TrustedProxies: trusted}})
-	app.GET("/static", func(c *goichi.Context) error { return c.JSON(map[string]string{"r": "static"}) })
-	app.GET("/hello/:name", func(c *goichi.Context) error { return c.JSON(map[string]string{"n": c.Param("name")}) })
-	app.GET("/u/:id/posts/:pid", func(c *goichi.Context) error {
+	app.GET("/static", func(c goichi.Context) error { return c.JSON(map[string]string{"r": "static"}) })
+	app.GET("/hello/:name", func(c goichi.Context) error { return c.JSON(map[string]string{"n": c.Param("name")}) })
+	app.GET("/u/:id/posts/:pid", func(c goichi.Context) error {
 		return c.JSON(map[string]string{"id": c.Param("id"), "pid": c.Param("pid")})
 	})
-	app.GET("/u/me", func(c *goichi.Context) error { return c.JSON(map[string]string{"r": "static-wins"}) })
-	app.GET("/w/*", func(c *goichi.Context) error { return c.JSON(map[string]string{"r": "wildcard"}) })
-	app.POST("/bind", func(c *goichi.Context) error {
+	app.GET("/u/me", func(c goichi.Context) error { return c.JSON(map[string]string{"r": "static-wins"}) })
+	app.GET("/w/*", func(c goichi.Context) error { return c.JSON(map[string]string{"r": "wildcard"}) })
+	app.POST("/bind", func(c goichi.Context) error {
 		var v in
 		if err := c.Bind(&v); err != nil {
 			return err

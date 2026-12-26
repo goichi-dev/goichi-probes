@@ -39,7 +39,7 @@ func main() {
 		}})
 	hs := mcp.NewHTTPServer(ms, mcp.HTTPConfig{Enabled: true, Address: "127.0.0.1", Port: 3501, Timeout: 1, MaxRequestBytes: 0})
 	app.RegisterProtocol(hs)
-	app.GET("/hello", func(c *goichi.Context) error { return c.Ok("hi") })
+	app.GET("/hello", func(c goichi.Context) error { return c.Ok("hi") })
 	if err := app.StartAllProtocols(context.Background()); err != nil {
 		log.Fatal(err)
 	}

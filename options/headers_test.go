@@ -22,21 +22,21 @@ func TestMiddlewareHeadersSurvive(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a"), 0o600)
 	app := goichi.New(goichi.Config{Docs: goichi.DocsConfig{Enable: true}, Server: goichi.ServerConfig{EnablePortMultiplexing: true}})
 	app.Use(func(next goichi.Handler) goichi.Handler {
-		return func(c *goichi.Context) error { c.SetHeader("X-Own", "1"); return next(c) }
+		return func(c goichi.Context) error { c.SetHeader("X-Own", "1"); return next(c) }
 	})
 	app.Use(middleware.SecurityHeaders())
-	ok := func(c *goichi.Context) error { return c.Text("ok") }
+	ok := func(c goichi.Context) error { return c.Text("ok") }
 	app.GET("/timeout", ok, middleware.Timeout(time.Second))
-	app.GET("/late", func(*goichi.Context) error { time.Sleep(200 * time.Millisecond); return nil }, middleware.Timeout(20*time.Millisecond))
+	app.GET("/late", func(goichi.Context) error { time.Sleep(200 * time.Millisecond); return nil }, middleware.Timeout(20*time.Millisecond))
 	app.GET("/cache", ok, middleware.Cache(middleware.CacheConfig{TTL: time.Minute}))
 	app.GET("/both", ok, middleware.Timeout(time.Second), middleware.Cache(middleware.CacheConfig{TTL: time.Minute}))
 	app.GET("/limit", ok, middleware.RateLimit(0, time.Minute))
 	app.GET("/key", ok, middleware.KeyAuth(middleware.KeyAuthConfig{Keys: []string{"k"}}))
-	app.GET("/error", func(*goichi.Context) error { return errors.New("x") })
-	app.GET("/panic", func(*goichi.Context) error { panic("x") })
-	app.GET("/file", func(c *goichi.Context) error { return c.SendFile(dir, "a.txt") })
-	app.GET("/download", func(c *goichi.Context) error { return c.Download(dir, "a.txt", "b.txt") })
-	app.GET("/redirect", func(c *goichi.Context) error { return c.Redirect("/x", 302) })
+	app.GET("/error", func(goichi.Context) error { return errors.New("x") })
+	app.GET("/panic", func(goichi.Context) error { panic("x") })
+	app.GET("/file", func(c goichi.Context) error { return c.SendFile(dir, "a.txt") })
+	app.GET("/download", func(c goichi.Context) error { return c.Download(dir, "a.txt", "b.txt") })
+	app.GET("/redirect", func(c goichi.Context) error { return c.Redirect("/x", 302) })
 	app.GET("/ws", websocket.Handle(func(*websocket.Conn) error { return nil }))
 	app.GET("/dead", ok, proxy.New(proxy.Config{Target: "http://" + local(freePort(t))}))
 	app.Router.Static("/static", dir)
@@ -57,7 +57,7 @@ func TestCacheAndRanges(t *testing.T) {
 	defer up.Close()
 	for name, h := range map[string]goichi.Middleware{
 		"file": func(goichi.Handler) goichi.Handler {
-			return func(c *goichi.Context) error { return c.SendFile(dir, "a.txt") }
+			return func(c goichi.Context) error { return c.SendFile(dir, "a.txt") }
 		},
 		"proxy": proxy.New(proxy.Config{Target: up.URL}),
 	} {

@@ -35,7 +35,7 @@ func TestBindKeepsSourceFieldsOutOfTheBody(t *testing.T) {
 		t.Helper()
 		app := goichi.New(goichi.Config{})
 		got := start
-		app.POST("/u/:id", func(c *goichi.Context) error {
+		app.POST("/u/:id", func(c goichi.Context) error {
 			if err := c.Bind(&got); err != nil {
 				return err
 			}
@@ -83,7 +83,7 @@ type upload struct {
 func TestBindTakesFilesOnlyFromAForm(t *testing.T) {
 	app := goichi.New(goichi.Config{})
 	var got upload
-	app.POST("/up", func(c *goichi.Context) error {
+	app.POST("/up", func(c goichi.Context) error {
 		got = upload{}
 		if err := c.Bind(&got); err != nil {
 			return err

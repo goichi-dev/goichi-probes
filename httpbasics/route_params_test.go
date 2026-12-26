@@ -13,7 +13,7 @@ func TestParamsListTheMatchedRoute(t *testing.T) {
 	app := goichi.New()
 	seen := map[string]string{}
 	app.Use(func(next goichi.Handler) goichi.Handler {
-		return func(c *goichi.Context) error {
+		return func(c goichi.Context) error {
 			var b strings.Builder
 			b.WriteString(c.Route)
 			for _, p := range c.Params {
@@ -26,7 +26,7 @@ func TestParamsListTheMatchedRoute(t *testing.T) {
 			return next(c)
 		}
 	})
-	ok := func(c *goichi.Context) error { return c.Text("ok") }
+	ok := func(c goichi.Context) error { return c.Text("ok") }
 	app.GET("/a/:x/:y/end", ok)
 	app.GET("/a/:id/other", ok)
 	app.GET("/a/:x/static/:z", ok)

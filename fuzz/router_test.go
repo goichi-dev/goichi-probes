@@ -64,14 +64,14 @@ func FuzzRouter(f *testing.F) {
 			}
 			spec, ok := parseRoute(line, strict)
 			if !ok {
-				if !panics(func() { r.GET(line, func(*goichi.Context) error { return nil }) }) {
+				if !panics(func() { r.GET(line, func(goichi.Context) error { return nil }) }) {
 					t.Fatalf("a route whose catch-all is not its last segment, or whose parameter has the syntax of another router, was accepted%s", detail("%q", line))
 				}
 				continue
 			}
 			i := len(specs)
 			specs = append(specs, spec)
-			r.GET(line, func(c *goichi.Context) error {
+			r.GET(line, func(c goichi.Context) error {
 				hit, params, route = i, slices.Clone(c.Params), c.Route
 				return nil
 			})

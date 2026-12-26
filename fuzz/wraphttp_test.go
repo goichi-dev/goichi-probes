@@ -42,7 +42,7 @@ func (v *wrapView) String() string {
 	return fmt.Sprintf("%#v", *v)
 }
 
-func goichiView(c *goichi.Context) *wrapView {
+func goichiView(c goichi.Context) *wrapView {
 	v := &wrapView{
 		Method: c.Method(),
 		Path:   c.Path(),
@@ -124,7 +124,7 @@ func wrapServer() (string, error) {
 	wrapOnce.Do(func() {
 		app := goichi.New(goichi.Config{})
 		guard := func(next goichi.Handler) goichi.Handler {
-			return func(c *goichi.Context) error {
+			return func(c goichi.Context) error {
 				wrapSeen.Store(c.Header("X-Probe"), goichiView(c))
 				return next(c)
 			}

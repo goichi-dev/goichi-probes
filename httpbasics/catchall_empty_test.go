@@ -12,7 +12,7 @@ func TestCatchAllMatchesAnEmptyRest(t *testing.T) {
 	for _, strict := range []bool{false, true} {
 		app := goichi.New(goichi.Config{Routing: goichi.RoutingConfig{StrictSlash: strict}})
 		route := func(name string) goichi.Handler {
-			return func(c *goichi.Context) error {
+			return func(c goichi.Context) error {
 				out := name
 				for _, p := range c.Params {
 					out += " " + p.Key + "=" + p.Value
@@ -82,7 +82,7 @@ func TestCatchAllMatchesAnEmptyRest(t *testing.T) {
 	}
 
 	app := goichi.New()
-	app.ANY("/*", func(c *goichi.Context) error { return c.Text("all") })
+	app.ANY("/*", func(c goichi.Context) error { return c.Text("all") })
 	res, err := app.Test(httptest.NewRequest("GET", "/", nil))
 	if err != nil {
 		t.Fatal(err)

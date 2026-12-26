@@ -121,8 +121,8 @@ func operation(t *testing.T, body, path, method string) (params map[string]bool,
 
 func TestAutoDocsStartWithOddTypes(t *testing.T) {
 	app := goichi.New(goichi.Config{Docs: goichi.DocsConfig{Enable: true, Auto: true, Version: "2.3.4"}})
-	goichi.Get(app, "/self", func(c *goichi.Context, _ struct{}) (selfOut, error) { return selfOut{}, nil })
-	goichi.Post(app, "/limits", func(c *goichi.Context, in limits) (limits, error) { return in, nil })
+	goichi.Get(app, "/self", func(c goichi.Context, _ struct{}) (selfOut, error) { return selfOut{}, nil })
+	goichi.Post(app, "/limits", func(c goichi.Context, in limits) (limits, error) { return in, nil })
 	_, body := readSpec(t, app, "/docs/openapi.json")
 	if !strings.Contains(body, `"version":"2.3.4"`) {
 		t.Errorf("Config.Docs.Version did not reach the document")
@@ -131,8 +131,8 @@ func TestAutoDocsStartWithOddTypes(t *testing.T) {
 
 func TestAutoDocsRequiredMatchesTheRoute(t *testing.T) {
 	app := goichi.New(goichi.Config{Docs: goichi.DocsConfig{Enable: true, Auto: true}})
-	goichi.Post(app, "/strict", func(c *goichi.Context, in strict) (string, error) { return "ok", nil })
-	goichi.Post(app, "/filled", func(c *goichi.Context, in filled) (string, error) { return "ok", nil })
+	goichi.Post(app, "/strict", func(c goichi.Context, in strict) (string, error) { return "ok", nil })
+	goichi.Post(app, "/filled", func(c goichi.Context, in filled) (string, error) { return "ok", nil })
 	_, body := readSpec(t, app, "/docs/openapi.json")
 
 	if code := postJSON(t, app, "/strict", strictBody()); code != 201 {
@@ -194,7 +194,7 @@ func TestAutoDocsRequiredMatchesTheRoute(t *testing.T) {
 
 func TestAutoDocsUploadLimits(t *testing.T) {
 	app := goichi.New(goichi.Config{Docs: goichi.DocsConfig{Enable: true, Auto: true}})
-	goichi.Post(app, "/up", func(c *goichi.Context, in uploads) (string, error) { return "ok", nil })
+	goichi.Post(app, "/up", func(c goichi.Context, in uploads) (string, error) { return "ok", nil })
 	_, body := readSpec(t, app, "/docs/openapi.json")
 	_, req, raw := operation(t, body, "/up", "post")
 	if !slices.Contains(req.Required, "files") || !strings.Contains(string(req.Properties["files"]), `"minItems":1`) || !strings.Contains(string(raw), `"required":true`) {
@@ -218,8 +218,8 @@ func TestAutoDocsUploadLimits(t *testing.T) {
 func TestAutoDocsRefuseWhatOpenAPICannotSay(t *testing.T) {
 	cases := map[string]func(*goichi.App){
 		"one path, two parameter names": func(app *goichi.App) {
-			goichi.Get(app, "/users/:id", func(c *goichi.Context, _ struct{}) (string, error) { return "", nil })
-			goichi.Delete(app, "/users/:uid", func(c *goichi.Context, _ struct{}) (string, error) { return "", nil })
+			goichi.Get(app, "/users/:id", func(c goichi.Context, _ struct{}) (string, error) { return "", nil })
+			goichi.Delete(app, "/users/:uid", func(c goichi.Context, _ struct{}) (string, error) { return "", nil })
 		},
 	}
 	for name, add := range cases {
@@ -234,7 +234,7 @@ func TestAutoDocsRefuseWhatOpenAPICannotSay(t *testing.T) {
 		"the Spec names a parameter else": `{"openapi":"3.1.0","info":{"title":"a","version":"1"},"paths":{"/users/{userId}":{"get":{"responses":{}}}}}`,
 	} {
 		app := goichi.New(goichi.Config{Docs: goichi.DocsConfig{Enable: true, Auto: true, Spec: []byte(spec)}})
-		goichi.Delete(app, "/users/:id", func(c *goichi.Context, _ struct{}) (string, error) { return "", nil })
+		goichi.Delete(app, "/users/:id", func(c goichi.Context, _ struct{}) (string, error) { return "", nil })
 		if _, err := app.Test(httptest.NewRequest("GET", "/docs/openapi.json", nil)); err == nil {
 			t.Errorf("%s: the app started", name)
 		}
@@ -259,13 +259,13 @@ func TestTypedRouteRefusesFieldsBindCannotFill(t *testing.T) {
 	}
 	for name, add := range map[string]func(){
 		"time.Time query": func() {
-			goichi.Get(goichi.New(), "/a", func(c *goichi.Context, in at) (string, error) { return "", nil })
+			goichi.Get(goichi.New(), "/a", func(c goichi.Context, in at) (string, error) { return "", nil })
 		},
 		"slice param": func() {
-			goichi.Get(goichi.New(), "/a/:id", func(c *goichi.Context, in ids) (string, error) { return "", nil })
+			goichi.Get(goichi.New(), "/a/:id", func(c goichi.Context, in ids) (string, error) { return "", nil })
 		},
 		"map header": func() {
-			goichi.Get(goichi.New(), "/a", func(c *goichi.Context, in hdr) (string, error) { return "", nil })
+			goichi.Get(goichi.New(), "/a", func(c goichi.Context, in hdr) (string, error) { return "", nil })
 		},
 	} {
 		func() {
@@ -277,7 +277,7 @@ func TestTypedRouteRefusesFieldsBindCannotFill(t *testing.T) {
 			add()
 		}()
 	}
-	goichi.Get(goichi.New(), "/a/:id", func(c *goichi.Context, in ok) (string, error) { return "", nil })
+	goichi.Get(goichi.New(), "/a/:id", func(c goichi.Context, in ok) (string, error) { return "", nil })
 }
 
 func TestValidateRequiredOnNilPointerAfterOtherRules(t *testing.T) {
@@ -285,7 +285,7 @@ func TestValidateRequiredOnNilPointerAfterOtherRules(t *testing.T) {
 		Q *string `json:"q" validate:"min=1,required"`
 	}
 	app := goichi.New()
-	goichi.Post(app, "/v", func(c *goichi.Context, _ in) (string, error) { return "ok", nil })
+	goichi.Post(app, "/v", func(c goichi.Context, _ in) (string, error) { return "ok", nil })
 	if code := postJSON(t, app, "/v", map[string]any{}); code != 422 {
 		t.Errorf("a nil pointer with required after min: %d", code)
 	}

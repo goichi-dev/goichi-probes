@@ -63,8 +63,8 @@ func send(t *testing.T, app *goichi.App, method, path, body string, header ...st
 
 func TestStatusByMethod(t *testing.T) {
 	app := goichi.New()
-	h := func(c *goichi.Context, _ struct{}) (order, error) { return order{ID: "1", Name: "a"}, nil }
-	empty := func(c *goichi.Context, _ struct{}) (struct{}, error) { return struct{}{}, nil }
+	h := func(c goichi.Context, _ struct{}) (order, error) { return order{ID: "1", Name: "a"}, nil }
+	empty := func(c goichi.Context, _ struct{}) (struct{}, error) { return struct{}{}, nil }
 	goichi.Get(app, "/o", h)
 	goichi.Post(app, "/o", h)
 	goichi.Put(app, "/o", h)
@@ -98,7 +98,7 @@ func TestStatusByMethod(t *testing.T) {
 func TestEmptyInSkipsBind(t *testing.T) {
 	app := goichi.New()
 	var calls atomic.Int32
-	goichi.Post(app, "/ping", func(c *goichi.Context, _ struct{}) (string, error) {
+	goichi.Post(app, "/ping", func(c goichi.Context, _ struct{}) (string, error) {
 		calls.Add(1)
 		return "pong", nil
 	})
@@ -116,7 +116,7 @@ func TestEmptyInSkipsBind(t *testing.T) {
 func TestValidateEnforced(t *testing.T) {
 	app := goichi.New()
 	var calls atomic.Int32
-	goichi.Post(app, "/orders", func(c *goichi.Context, in createOrder) (order, error) {
+	goichi.Post(app, "/orders", func(c goichi.Context, in createOrder) (order, error) {
 		calls.Add(1)
 		return order{Name: in.Name}, nil
 	})
@@ -136,7 +136,7 @@ func TestValidateEnforced(t *testing.T) {
 func TestBindError(t *testing.T) {
 	app := goichi.New()
 	var calls atomic.Int32
-	goichi.Post(app, "/orders", func(c *goichi.Context, in struct {
+	goichi.Post(app, "/orders", func(c goichi.Context, in struct {
 		Name string `json:"name"`
 		Page int    `query:"page"`
 	}) (order, error) {
@@ -166,10 +166,10 @@ func TestHandlerErrorGoesToTheCentralHandler(t *testing.T) {
 			})
 		}
 		app.Use(middleware.Logger(middleware.LoggerConfig{Logger: slog.New(slog.NewTextHandler(&logs, nil))}))
-		goichi.Get(app, "/fail", func(c *goichi.Context, _ struct{}) (order, error) {
+		goichi.Get(app, "/fail", func(c goichi.Context, _ struct{}) (order, error) {
 			return order{ID: "leak"}, errors.New(secret)
 		})
-		goichi.Get(app, "/reply-fail", func(c *goichi.Context, _ struct{}) (goichi.Reply[order], error) {
+		goichi.Get(app, "/reply-fail", func(c goichi.Context, _ struct{}) (goichi.Reply[order], error) {
 			return goichi.Reply[order]{Status: 200, Body: order{ID: "leak"}}, errors.New(secret)
 		})
 		for _, path := range []string{"/fail", "/reply-fail"} {
@@ -199,7 +199,7 @@ func TestHTTPError(t *testing.T) {
 	var logs bytes.Buffer
 	app := goichi.New()
 	app.Use(middleware.Logger(middleware.LoggerConfig{Logger: slog.New(slog.NewTextHandler(&logs, nil))}))
-	goichi.Get(app, "/orders/:id", func(c *goichi.Context, in struct {
+	goichi.Get(app, "/orders/:id", func(c goichi.Context, in struct {
 		ID string `param:"id"`
 	}) (order, error) {
 		switch in.ID {
@@ -233,10 +233,10 @@ func TestHTTPError(t *testing.T) {
 		}
 		return order{}, &goichi.HTTPError{Status: 404, Message: "order not found"}
 	})
-	goichi.Get(app, "/reply/:id", func(c *goichi.Context, _ struct{}) (goichi.Reply[order], error) {
+	goichi.Get(app, "/reply/:id", func(c goichi.Context, _ struct{}) (goichi.Reply[order], error) {
 		return goichi.Reply[order]{Status: 200}, &goichi.HTTPError{Status: 403, Message: "no"}
 	})
-	app.GET("/plain", func(c *goichi.Context) error {
+	app.GET("/plain", func(c goichi.Context) error {
 		_ = c.JSON(map[string]string{"half": "written"})
 		return fmt.Errorf("x: %w", &goichi.HTTPError{Status: 404, Message: "plain not found"})
 	})
@@ -300,7 +300,7 @@ func TestHTTPErrorSeenByObservers(t *testing.T) {
 			return err
 		}
 	})
-	goichi.Delete(app, "/items/:id", func(c *goichi.Context, _ struct{}) (struct{}, error) {
+	goichi.Delete(app, "/items/:id", func(c goichi.Context, _ struct{}) (struct{}, error) {
 		return struct{}{}, fmt.Errorf("delete: %w", &goichi.HTTPError{Status: 409, Message: "in use"})
 	})
 	app.GET("/metrics", prom.Handler())
@@ -322,19 +322,19 @@ func TestHTTPErrorSeenByObservers(t *testing.T) {
 
 func TestReplyStatus(t *testing.T) {
 	app := goichi.New()
-	goichi.Post(app, "/accepted", func(c *goichi.Context, _ struct{}) (goichi.Reply[order], error) {
+	goichi.Post(app, "/accepted", func(c goichi.Context, _ struct{}) (goichi.Reply[order], error) {
 		return goichi.Reply[order]{Status: 202, Body: order{ID: "q"}}, nil
 	})
-	goichi.Post(app, "/default", func(c *goichi.Context, _ struct{}) (goichi.Reply[order], error) {
+	goichi.Post(app, "/default", func(c goichi.Context, _ struct{}) (goichi.Reply[order], error) {
 		return goichi.Reply[order]{Body: order{ID: "d"}}, nil
 	})
-	goichi.Get(app, "/text", func(c *goichi.Context, _ struct{}) (goichi.Reply[string], error) {
+	goichi.Get(app, "/text", func(c goichi.Context, _ struct{}) (goichi.Reply[string], error) {
 		return goichi.Reply[string]{Status: 203, Body: "hi"}, nil
 	})
-	goichi.Put(app, "/none", func(c *goichi.Context, _ struct{}) (goichi.Reply[struct{}], error) {
+	goichi.Put(app, "/none", func(c goichi.Context, _ struct{}) (goichi.Reply[struct{}], error) {
 		return goichi.Reply[struct{}]{}, nil
 	})
-	goichi.Get(app, "/over", func(c *goichi.Context, _ struct{}) (goichi.Reply[order], error) {
+	goichi.Get(app, "/over", func(c goichi.Context, _ struct{}) (goichi.Reply[order], error) {
 		c.Status(418)
 		c.SetHeader("X-Kept", "1")
 		return goichi.Reply[order]{Status: 409, Body: order{ID: "x"}}, nil
@@ -358,12 +358,12 @@ func TestReplyStatus(t *testing.T) {
 
 func TestContentTypes(t *testing.T) {
 	app := goichi.New()
-	goichi.Get(app, "/s", func(c *goichi.Context, _ struct{}) (string, error) { return "<b>x</b>", nil })
-	goichi.Get(app, "/b", func(c *goichi.Context, _ struct{}) ([]byte, error) { return []byte{0, 1, 2}, nil })
-	goichi.Get(app, "/m", func(c *goichi.Context, _ struct{}) (map[string]int, error) { return map[string]int{"a": 1}, nil })
-	goichi.Get(app, "/l", func(c *goichi.Context, _ struct{}) ([]string, error) { return nil, nil })
-	goichi.Get(app, "/p", func(c *goichi.Context, _ struct{}) (*order, error) { return nil, nil })
-	goichi.Get(app, "/ct", func(c *goichi.Context, _ struct{}) (string, error) {
+	goichi.Get(app, "/s", func(c goichi.Context, _ struct{}) (string, error) { return "<b>x</b>", nil })
+	goichi.Get(app, "/b", func(c goichi.Context, _ struct{}) ([]byte, error) { return []byte{0, 1, 2}, nil })
+	goichi.Get(app, "/m", func(c goichi.Context, _ struct{}) (map[string]int, error) { return map[string]int{"a": 1}, nil })
+	goichi.Get(app, "/l", func(c goichi.Context, _ struct{}) ([]string, error) { return nil, nil })
+	goichi.Get(app, "/p", func(c goichi.Context, _ struct{}) (*order, error) { return nil, nil })
+	goichi.Get(app, "/ct", func(c goichi.Context, _ struct{}) (string, error) {
 		c.RequestCtx.SetContentType("text/html")
 		return "<script>x</script>", nil
 	})
@@ -387,10 +387,10 @@ func TestContentTypes(t *testing.T) {
 
 func TestPanicRecovered(t *testing.T) {
 	app := goichi.New()
-	goichi.Post(app, "/boom", func(c *goichi.Context, in createOrder) (order, error) {
+	goichi.Post(app, "/boom", func(c goichi.Context, in createOrder) (order, error) {
 		panic(secret)
 	})
-	goichi.Get(app, "/ok", func(c *goichi.Context, _ struct{}) (string, error) { return "ok", nil })
+	goichi.Get(app, "/ok", func(c goichi.Context, _ struct{}) (string, error) { return "ok", nil })
 	for range 3 {
 		got := send(t, app, "POST", "/boom", `{"name":"a","qty":1}`)
 		if got.status != 500 || strings.Contains(got.body, secret) {
@@ -422,7 +422,7 @@ func TestMiddlewareRunsBeforeBind(t *testing.T) {
 			return next(c)
 		}
 	}
-	goichi.Post(app, "/orders", func(c *goichi.Context, in createOrder) (order, error) {
+	goichi.Post(app, "/orders", func(c goichi.Context, in createOrder) (order, error) {
 		calls.Add(1)
 		u, _ := c.Get("user").(string)
 		return order{ID: u, Name: in.Name}, nil
@@ -457,15 +457,15 @@ func TestGroupRoutes(t *testing.T) {
 		}
 	})
 	v1 := api.Group("/v1")
-	goichi.Post(v1, "/orders", func(c *goichi.Context, in createOrder) (order, error) {
+	goichi.Post(v1, "/orders", func(c goichi.Context, in createOrder) (order, error) {
 		return order{Name: in.Name}, nil
 	})
-	goichi.Get(v1, "/orders/:id", func(c *goichi.Context, in struct {
+	goichi.Get(v1, "/orders/:id", func(c goichi.Context, in struct {
 		ID string `param:"id"`
 	}) (order, error) {
 		return order{ID: in.ID}, nil
 	})
-	goichi.Get(app.Router, "/root", func(c *goichi.Context, _ struct{}) (string, error) { return "root", nil })
+	goichi.Get(app.Router, "/root", func(c goichi.Context, _ struct{}) (string, error) { return "root", nil })
 
 	if got := send(t, app, "POST", "/api/v1/orders", `{"name":"a","qty":1}`); got.status != 403 {
 		t.Errorf("group middleware must guard a typed route in the group, got %d", got.status)
@@ -496,7 +496,7 @@ type sourced struct {
 
 func TestSourceFieldsFromTheirSource(t *testing.T) {
 	app := goichi.New()
-	goichi.Post(app, "/u/:id", func(c *goichi.Context, in sourced) (sourced, error) { return in, nil })
+	goichi.Post(app, "/u/:id", func(c goichi.Context, in sourced) (sourced, error) { return in, nil })
 	got := send(t, app, "POST", "/u/7?page=3", `{"name":"n"}`, "X-User-ID", "u1")
 	if got.status != 201 || got.body != `{"ID":"7","Page":"3","UserID":"u1","name":"n"}`+"\n" {
 		t.Errorf("param, query and header fields must be filled from their sources, got %d", got.status)
@@ -505,7 +505,7 @@ func TestSourceFieldsFromTheirSource(t *testing.T) {
 
 func TestSourceFieldsNotFromTheBody(t *testing.T) {
 	app := goichi.New()
-	goichi.Post(app, "/u/:id", func(c *goichi.Context, in sourced) (sourced, error) { return in, nil })
+	goichi.Post(app, "/u/:id", func(c goichi.Context, in sourced) (sourced, error) { return in, nil })
 	got := send(t, app, "POST", "/u/7", `{"ID":"evil","Page":"evil","UserID":"evil","userid":"evil","name":"n"}`)
 	if got.status != 201 || got.body != `{"ID":"7","Page":"","UserID":"","name":"n"}`+"\n" {
 		t.Errorf("a JSON body must not fill param, query or header fields, got %d", got.status)

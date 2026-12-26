@@ -161,7 +161,7 @@ func TestContextKeptByProtocolMiddleware(t *testing.T) {
 	var all []kept
 	keep := func(name string) goichi.ProtocolFastHTTPMiddleware {
 		return goichi.MiddlewareAsProtocol(func(next goichi.Handler) goichi.Handler {
-			return func(c *goichi.Context) error {
+			return func(c goichi.Context) error {
 				who := c.Header("X-Who")
 				c.RequestCtx.SetUserValue("who", who)
 				mu.Lock()
@@ -240,9 +240,9 @@ func TestTrustedProxiesReachAProtocolsOwnPort(t *testing.T) {
 	}
 	app := goichi.New(goichi.Config{Server: goichi.ServerConfig{TrustedProxies: []string{"127.0.0.1"}}})
 	app.UseAll(func(goichi.Handler) goichi.Handler {
-		return func(c *goichi.Context) error { return c.Text(c.ClientIP().String()) }
+		return func(c goichi.Context) error { return c.Text(c.ClientIP().String()) }
 	})
-	app.GET("/", func(c *goichi.Context) error { return nil })
+	app.GET("/", func(c goichi.Context) error { return nil })
 	cfg := gws.WebSocketConfig{}
 	cfg.Enabled = true
 	cfg.Path = "/"

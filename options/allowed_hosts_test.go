@@ -23,10 +23,10 @@ func TestAllowedHosts(t *testing.T) {
 		},
 		SkipPaths: []string{"/healthz"},
 	}))
-	app.GET("/", func(c *goichi.Context) error { return c.Text("reached") })
-	app.GET("/healthz", func(c *goichi.Context) error { return c.Text("reached") })
-	app.GET("/healthz/more", func(c *goichi.Context) error { return c.Text("reached") })
-	app.GET("/names", func(c *goichi.Context) error {
+	app.GET("/", func(c goichi.Context) error { return c.Text("reached") })
+	app.GET("/healthz", func(c goichi.Context) error { return c.Text("reached") })
+	app.GET("/healthz/more", func(c goichi.Context) error { return c.Text("reached") })
+	app.GET("/names", func(c goichi.Context) error {
 		return c.Text(c.Header("Host") + " " + string(c.RequestCtx.Host()) + " " + string(c.RequestCtx.URI().FullURI()))
 	})
 	app.GET("/wrapped", goichi.WrapHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -95,7 +95,7 @@ func TestAllowedHosts(t *testing.T) {
 	app = goichi.New()
 	app.Use(middleware.AllowedHosts(middleware.AllowedHostsConfig{
 		Hosts:        []string{"app.example"},
-		ErrorHandler: func(c *goichi.Context) error { return c.Status(421).Text("elsewhere") },
+		ErrorHandler: func(c goichi.Context) error { return c.Status(421).Text("elsewhere") },
 	}))
 	if a := request(app, "GET", "http://evil.example/", ""); a.code != 421 {
 		t.Errorf("ErrorHandler is not used: %d", a.code)
