@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"slices"
 	"strconv"
@@ -31,6 +32,10 @@ func Add(r *goichi.Router) {
 	echo := func(c goichi.Context) error {
 		return c.JSON(goichi.Map{"method": c.Method(), "path": c.Path(), "name": c.Param("name"), "rest": c.Param("rest"), "q": c.Query("q")})
 	}
+	r.POST("/", func(c goichi.Context) error {
+		log.Print("a route of the app was called")
+		return c.Text("posted")
+	})
 	r.GET("/echo/:name", echo)
 	r.GET("/files/*rest", echo)
 	r.GET("/who", func(c goichi.Context) error {
