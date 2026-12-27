@@ -51,6 +51,15 @@ func main() {
 		large = make([]byte, 40<<20)
 		return c.Text(program)
 	})
+	r.GET("/worker/busy", func(c goichi.Context) error {
+		time.Sleep(300 * time.Millisecond)
+		return c.Text(program)
+	})
+	r.GET("/worker/grown", func(c goichi.Context) error {
+		large = make([]byte, 20<<20)
+		time.Sleep(300 * time.Millisecond)
+		return c.Text(program)
+	})
 	r.GET("/worker/env", func(c goichi.Context) error {
 		return c.JSON(goichi.Map{"known": workers.Env("SECRET").String() == "kept-from-clients", "unknown": workers.Env("NONE").IsUndefined()})
 	})
