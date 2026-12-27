@@ -360,11 +360,6 @@ func TestWorkerKeepsClientsApart(t *testing.T) {
 		})
 	}
 	all.Wait()
-	for range 3 {
-		if r := ask(t, worker, "GET", "/worker/served", ""); strings.TrimSpace(r.body) != "1" {
-			t.Errorf("memory of another request is seen: %.80q", r.body)
-		}
-	}
 }
 
 func TestWorkerBelievesTheRuntimeOnly(t *testing.T) {
@@ -400,5 +395,141 @@ func TestWorkerStreams(t *testing.T) {
 	}
 	if len(at) != 4 || at[3].Sub(at[0]) < 600*time.Millisecond {
 		t.Errorf("%d events, all within %v", len(at), at[len(at)-1].Sub(at[0]))
+	}
+}
+
+// TestWorkerReusesPrograms wants the next request in the program of the last one,
+// and never in one that still has something of its last request.
+func TestWorkerReusesPrograms(t *testing.T) {
+	program := func() string { return ask(t, worker, "GET", "/worker/program", "").body }
+	for _, target := range []string{"/", "/echo/a", "/none", "/order", "/panic", "/worker/quick", "/worker/promise", "/wait/a"} {
+		before := program()
+		ask(t, worker, "GET", target, "")
+		if program() != before {
+			t.Errorf("the program that answered %s does not get the next request", target)
+		}
+	}
+	for _, target := range []string{"/worker/left-asleep", "/worker/left-blocked", "/worker/left-timer", "/worker/large"} {
+		left := ask(t, worker, "GET", target, "").body
+		if len(left) != 26 {
+			t.Fatalf("%s: %.80q", target, left)
+		}
+		for range 3 {
+			if program() == left {
+				t.Errorf("the program of %s gets another request", target)
+			}
+		}
+	}
+}
+
+// TestWorkerKeepsProgramsOfABurst sends requests that overlap, twice. The programs
+// of the first ones answer the second ones, as long as they are small together.
+func TestWorkerKeepsProgramsOfABurst(t *testing.T) {
+	burst := func(target string, n int) map[string]bool {
+		var all sync.WaitGroup
+		var mu sync.Mutex
+		programs := map[string]bool{}
+		for range n {
+			all.Go(func() {
+				r := ask(t, worker, "GET", target, "")
+				mu.Lock()
+				defer mu.Unlock()
+				if len(r.body) != 26 || programs[r.body] {
+					t.Errorf("%s: %d %.80q, want a program of its own for each request", target, r.code, r.body)
+				}
+				programs[r.body] = true
+			})
+		}
+		all.Wait()
+		return programs
+	}
+	again := func(first, second map[string]bool) (n int) {
+		for p := range second {
+			if first[p] {
+				n++
+			}
+		}
+		return n
+	}
+	first := burst("/worker/busy", 5)
+	if n := again(first, burst("/worker/busy", 5)); n < 4 {
+		t.Errorf("%d of 5 small programs get another request", n)
+	}
+	first = burst("/worker/grown", 6)
+	if n := again(first, burst("/worker/busy", 6)); n < 1 || n > 3 {
+		t.Errorf("%d of 6 programs of over 20 MB get another request, want the few that fit in 64 MB", n)
+	}
+}
+
+// TestWorkerTimersOfThePast stops a timer in one request and sets one in the next.
+// The first belongs to a request that is gone and never fires.
+func TestWorkerTimersOfThePast(t *testing.T) {
+	for i := range 12 {
+		ask(t, worker, "GET", "/worker/promise", "")
+		name, start := fmt.Sprintf("n%d", i), time.Now()
+		if r := ask(t, worker, "GET", "/wait/"+name, ""); r.code != 200 || r.body != name || time.Since(start) > 2*time.Second {
+			t.Fatalf("round %d: %d %.80q after %v", i, r.code, r.body, time.Since(start))
+		}
+	}
+}
+
+// TestWorkerForgetsTheLastClient sends requests that carry much, then ones that carry
+// nothing, into the same programs.
+func TestWorkerForgetsTheLastClient(t *testing.T) {
+	type question struct {
+		method, target, body string
+		header               []string
+	}
+	bare := []question{
+		{"GET", "/header", "", nil}, {"GET", "/cookie", "", nil}, {"POST", "/body", "", nil}, {"POST", "/form", "", nil},
+		{"POST", "/order", "{}", []string{"Content-Type: application/json"}}, {"GET", "/set", "", nil}, {"GET", "/echo/x", "", nil},
+		{"GET", "/admin/data", "", nil}, {"GET", "/none", "", nil}, {"GET", "/empty", "", nil}, {"GET", "/panic", "", nil}, {"GET", "/cors", "", nil},
+	}
+	want := make([]reply, len(bare))
+	for i, q := range bare {
+		want[i] = ask(t, native, q.method, q.target, q.body, q.header...)
+	}
+	var all sync.WaitGroup
+	for client := range 4 {
+		all.Go(func() {
+			for i := range 60 {
+				mark := fmt.Sprintf("mark-%d-%d", client, i)
+				full := []question{
+					{"GET", "/header", "", []string{"X-In: " + mark}}, {"GET", "/cookie", "", []string{"Cookie: a=" + mark}}, {"POST", "/body", mark, nil},
+					{"POST", "/form", "a=" + mark, []string{"Content-Type: application/x-www-form-urlencoded"}}, {"GET", "/echo/" + mark + "?q=" + mark, "", nil},
+					{"GET", "/set?v=" + mark, "", nil}, {"GET", "/admin/data", "", []string{"X-API-Key: right-key"}},
+				}
+				q := full[i%len(full)]
+				r := ask(t, worker, q.method, q.target, q.body, q.header...)
+				if q.target == "/body" {
+					sum := 0
+					for _, b := range []byte(mark) {
+						sum += int(b)
+					}
+					if got := strings.TrimSpace(r.body); got != fmt.Sprintf(`{"size":%d,"sum":%d}`, len(mark), sum) {
+						t.Errorf("/body of %s: %.80q", mark, got)
+					}
+				} else if seen := r.body + shown(r.header); q.target != "/admin/data" && !strings.Contains(seen, mark) || strings.Count(seen, "mark-") != strings.Count(seen, mark) {
+					t.Errorf("%s of %s: %.200q", q.target, mark, seen)
+				}
+				j := (i*5 + client) % len(bare)
+				b := bare[j]
+				if r := ask(t, worker, b.method, b.target, b.body, b.header...); r.code != want[j].code || r.body != want[j].body || shown(r.header) != shown(want[j].header) {
+					t.Errorf("%s after another client: %d %.120q, want %d %.120q", b.target, r.code, r.body, want[j].code, want[j].body)
+				}
+			}
+		})
+	}
+	all.Wait()
+}
+
+// TestWorkerWarmsUp looks at the program that runs before the first request.
+func TestWorkerWarmsUp(t *testing.T) {
+	log := workerLog.String()
+	if strings.Contains(log, "will be slow") {
+		t.Error("the program does not run while the Worker starts")
+	}
+	if strings.Contains(log, "a route of the app was called") {
+		t.Error("the start of the Worker calls a route of the app")
 	}
 }

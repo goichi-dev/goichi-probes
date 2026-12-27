@@ -27,8 +27,8 @@ github.com/go-viper/mapstructure/v2 v2.5.0 h1:vM5IJoUAy3d7zRSVtIwQgBj7BiWtMPfmPE
 github.com/go-viper/mapstructure/v2 v2.5.0/go.mod h1:oJDH3BJKyqBA2TXFhDsKDGDTlndYOZ6rGS0BRZIxGhM=
 github.com/goccy/go-json v0.12.0 h1:pD+oWouAiz4yruwXIt/iT+lOMeyhr1aTtxzaMP/RgVI=
 github.com/goccy/go-json v0.12.0/go.mod h1:3NdmfEkZlB7YI5UFw/qdFKq8XN1aiWR0YyRPWZNQltY=
-github.com/goichi-dev/goichi v0.27.3-0.20261227092411-44d6e7a5dcf2 h1:Cf8TkiuTZyQ9MhVpzo/f9UIAorK1ti9UvvBOXHoObf8=
-github.com/goichi-dev/goichi v0.27.3-0.20261227092411-44d6e7a5dcf2/go.mod h1:ySGhmmJY0n65kYb3vHML0ZkoaA7mCoEuhs6smkSrDss=
+github.com/goichi-dev/goichi v0.28.1-0.20261227153832-1c3fdb47799e h1:GrKtsGicibhHhs93FEF4mrBLYbcwSRVS0zYDntDF6h8=
+github.com/goichi-dev/goichi v0.28.1-0.20261227153832-1c3fdb47799e/go.mod h1:ySGhmmJY0n65kYb3vHML0ZkoaA7mCoEuhs6smkSrDss=
 github.com/goichi-dev/goichi/autotls v0.1.0 h1:TDnzaL2X5RBs7SJzTCBAXGTFpqJKmSBcxbR2evAOkhY=
 github.com/goichi-dev/goichi/autotls v0.1.0/go.mod h1:gJyUhPYCGQ2S0UTuea0Cr87VO/GS2NMaIfMPGxFVWiI=
 github.com/goichi-dev/goichi/middleware/rediscache v0.1.0 h1:VyFSEps4DTZs/xmBHUyNsYyqONFJzRcrZUXSWY/eEH4=
@@ -37,8 +37,8 @@ github.com/goichi-dev/goichi/middleware/redisidempotency v0.1.0 h1:NVQiII9L0ECrm
 github.com/goichi-dev/goichi/middleware/redisidempotency v0.1.0/go.mod h1:19U4tcFkZZ96+gClCR3nzK4sH7enRrFJx5FMc3ZYy6c=
 github.com/goichi-dev/goichi/middleware/redislimit v0.1.0 h1:tdcZOHv2L2Q7iADCk9peBQ7TfNhfWgtLNE/wAothWTg=
 github.com/goichi-dev/goichi/middleware/redislimit v0.1.0/go.mod h1:J6ve/nfKIpWveo9ZMv2oOzDqn2OTfvEvvZ1KEAGwTOE=
-github.com/goichi-dev/goichi/otel v0.2.1 h1:Gw3txARZ6lWwhTiIcUeIduemBD8ThPTC+KTaHlf4PcY=
-github.com/goichi-dev/goichi/otel v0.2.1/go.mod h1:ec4acAq+Vda3cJkgTHd7bxf9lpM0ZUXDQNg6RjOnh+A=
+github.com/goichi-dev/goichi/otel v0.3.0 h1:Hgh5ObVfbIJ4COppKpop1M8f9C6GLRmo8g86iUSdJ5s=
+github.com/goichi-dev/goichi/otel v0.3.0/go.mod h1:zTmwLAV0YqM8p6pvsvCdC6flfotCXhSqKfOufkjuf2E=
 github.com/goichi-dev/goichi/pubsub/redisbroker v0.1.0 h1:1be6k7F/r3ky+BxaUv6wlO+5yrKW6W+fOtHgEcZzB2w=
 github.com/goichi-dev/goichi/pubsub/redisbroker v0.1.0/go.mod h1:Fi4lLObsCLT+acdvJSbrb+fnmlF0zfXF7tb9VlXCap4=
 github.com/goichi-dev/goichi/session/redisstore v0.1.0 h1:GgW7r603VH/DXMA2u9n9+9rVzvVRhNc5bvGWawn+F6Q=
