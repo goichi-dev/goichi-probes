@@ -14,3 +14,10 @@ updates:
       interval: weekly
     commit-message:
       prefix: Update
+
+  - package-ecosystem: npm
+    directory: /workers
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: Update

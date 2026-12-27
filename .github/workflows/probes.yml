@@ -122,7 +122,7 @@ jobs:
           - set: ratelimit, shutdown
             probes: errors shutdown crosstalk ratelimit
           - set: rest
-            skip: options autotls pubsub errors shutdown crosstalk ratelimit release ipv6 mcphttp
+            skip: options autotls pubsub errors shutdown crosstalk ratelimit release ipv6 mcphttp workers
     services:
       redis:
         image: redis:8.6.10-alpine@sha256:5624857f9a20b7d187dcf8d14b2aa7a5e4bf853ffb8658ceb83b6dfa74d6ab22
