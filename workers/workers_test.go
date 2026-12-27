@@ -380,7 +380,7 @@ func TestWorkerBelievesTheRuntimeOnly(t *testing.T) {
 	if r := ask(t, worker, "GET", "/admin/data", "", "X-API-Key: wrong", "X-API-Key: right-key"); r.code != 401 {
 		t.Errorf("two keys in one request get %d", r.code)
 	}
-	if r := ask(t, worker, "GET", "/big", ""); len(r.body) != 3<<20 || strings.Trim(r.body, "goichi42") != "" {
+	if r := ask(t, worker, "GET", "/big", ""); r.body != strings.Repeat("goichi42", 3<<17) {
 		t.Errorf("a file of 3 MB arrives with %d bytes", len(r.body))
 	}
 }
