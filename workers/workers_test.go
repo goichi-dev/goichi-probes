@@ -422,6 +422,45 @@ func TestWorkerReusesPrograms(t *testing.T) {
 	}
 }
 
+// TestWorkerKeepsProgramsOfABurst sends requests that overlap, twice. The programs
+// of the first ones answer the second ones, as long as they are small together.
+func TestWorkerKeepsProgramsOfABurst(t *testing.T) {
+	burst := func(target string, n int) map[string]bool {
+		var all sync.WaitGroup
+		var mu sync.Mutex
+		programs := map[string]bool{}
+		for range n {
+			all.Go(func() {
+				r := ask(t, worker, "GET", target, "")
+				mu.Lock()
+				defer mu.Unlock()
+				if len(r.body) != 26 || programs[r.body] {
+					t.Errorf("%s: %d %.80q, want a program of its own for each request", target, r.code, r.body)
+				}
+				programs[r.body] = true
+			})
+		}
+		all.Wait()
+		return programs
+	}
+	again := func(first, second map[string]bool) (n int) {
+		for p := range second {
+			if first[p] {
+				n++
+			}
+		}
+		return n
+	}
+	first := burst("/worker/busy", 5)
+	if n := again(first, burst("/worker/busy", 5)); n < 4 {
+		t.Errorf("%d of 5 small programs get another request", n)
+	}
+	first = burst("/worker/grown", 6)
+	if n := again(first, burst("/worker/busy", 6)); n < 1 || n > 3 {
+		t.Errorf("%d of 6 programs of over 20 MB get another request, want the few that fit in 64 MB", n)
+	}
+}
+
 // TestWorkerTimersOfThePast stops a timer in one request and sets one in the next.
 // The first belongs to a request that is gone and never fires.
 func TestWorkerTimersOfThePast(t *testing.T) {
