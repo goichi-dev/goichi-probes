@@ -12,7 +12,7 @@ require (
 	github.com/goichi-dev/goichi/middleware/rediscache v0.1.0
 	github.com/goichi-dev/goichi/middleware/redisidempotency v0.1.0
 	github.com/goichi-dev/goichi/middleware/redislimit v0.1.0
-	github.com/goichi-dev/goichi/otel v0.2.1
+	github.com/goichi-dev/goichi/otel v0.3.0
 	github.com/goichi-dev/goichi/pubsub/redisbroker v0.1.0
 	github.com/goichi-dev/goichi/session/redisstore v0.1.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
