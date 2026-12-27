@@ -49,6 +49,33 @@ func TestMiddlewareHeadersSurvive(t *testing.T) {
 	}
 }
 
+func TestSecurityHeadersOption(t *testing.T) {
+	captureLog(t)
+	names := []string{"X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy", "Strict-Transport-Security", "Content-Security-Policy"}
+	for _, off := range []bool{false, true} {
+		app := goichi.New(goichi.Config{Server: goichi.ServerConfig{DisableSecurityHeaders: off}})
+		page := func(c goichi.Context) error { return c.HTML("x") }
+		app.GET("/page", page)
+		app.GET("/panic", func(goichi.Context) error { panic("x") })
+		app.Group("/admin", middleware.SecurityHeaders()).GET("/page", page)
+		for target, code := range map[string]int{"/page": 200, "/panic": 500, "/nope": 404, "/admin/page": 200} {
+			a := request(app, "GET", target, "", "X-Forwarded-Proto: https")
+			if a.code != code {
+				t.Errorf("off=%v GET %s: %d", off, target, a.code)
+			}
+			for _, name := range names {
+				want := 1
+				if off && target != "/admin/page" || name == "Content-Security-Policy" && code != 200 {
+					want = 0
+				}
+				if n := len(a.header.Values(name)); n != want {
+					t.Errorf("off=%v GET %s: %d times %s, not %d", off, target, n, name, want)
+				}
+			}
+		}
+	}
+}
+
 func TestCacheAndRanges(t *testing.T) {
 	captureLog(t)
 	dir := t.TempDir()
