@@ -144,6 +144,60 @@ func TestWorkerRunsOnSchedule(t *testing.T) {
 	}
 }
 
+// TestWorkerProgramServesOneAtATime leaves work for later in the two odd ways, from a
+// goroutine and in a scheduled run. Afterwards requests that overlap must not share a program.
+func TestWorkerProgramServesOneAtATime(t *testing.T) {
+	for range 4 {
+		if r := ask(t, worker, "GET", "/worker/later-goroutine", ""); r.code != 200 || len(r.body) != 26 {
+			t.Errorf("work from a goroutine: %d %q", r.code, r.body)
+		}
+		r := ask(t, worker, "GET", "/cdn-cgi/handler/scheduled?cron="+url.QueryEscape("3 * * * *")+"&time=1798700000000", "", "Host: "+worker)
+		if r.code != 200 || r.body != "ok" {
+			t.Errorf("work in a scheduled run: %d %q", r.code, r.body)
+		}
+	}
+	logSays(t, "later from a goroutine")
+	logSays(t, "later on schedule")
+	time.Sleep(300 * time.Millisecond)
+	for range 3 {
+		var mu sync.Mutex
+		var all sync.WaitGroup
+		programs := map[string]int{}
+		for range 8 {
+			all.Go(func() {
+				r := ask(t, worker, "GET", "/worker/busy", "")
+				mu.Lock()
+				defer mu.Unlock()
+				programs[r.body]++
+				if r.code != 200 {
+					t.Errorf("a request after it: %d %.80q", r.code, r.body)
+				}
+			})
+		}
+		all.Wait()
+		if len(programs) != 8 {
+			t.Errorf("8 requests at a time got %d programs: %v", len(programs), programs)
+		}
+	}
+}
+
+// TestWorkerBindingFailsOddly wants a binding that rejects with no Error to be a failure like any other.
+func TestWorkerBindingFailsOddly(t *testing.T) {
+	for _, target := range []string{"/worker/limit-odd", "/worker/limit-text"} {
+		if r := ask(t, worker, "GET", target, ""); r.code != 200 || r.body != "in" {
+			t.Errorf("%s: %d %q", target, r.code, r.body)
+		}
+	}
+	logSays(t, `rate limit "LIMIT" failed, the request goes on: unknown error`)
+}
+
+func TestWorkerAssetWithoutAType(t *testing.T) {
+	r := ask(t, worker, "GET", "/app.xyzq", "")
+	if r.code != 200 || r.body != "a file of no known type\n" || r.header.Get("Content-Type") != "" {
+		t.Errorf("%d %q of type %q", r.code, r.body, r.header.Get("Content-Type"))
+	}
+}
+
 func TestWorkerLimitsRates(t *testing.T) {
 	limited := func(target string) (codes []int, last reply) {
 		for range 5 {

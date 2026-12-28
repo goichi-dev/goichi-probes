@@ -46,7 +46,7 @@ func TestNaNPassesNoLimit(t *testing.T) {
 		}{})
 	})
 	for _, path := range []string{"/min", "/max", "/gt", "/lte", "/header"} {
-		for v, want := range map[string]int{"2": 200, "NaN": 422, "nan": 422} {
+		for v, want := range map[string]int{"2": 200, "NaN": 400, "nan": 400} {
 			r := httptest.NewRequest("GET", path+"?v="+v, nil)
 			r.Header.Set("X-V", v)
 			res, err := app.Test(r)
