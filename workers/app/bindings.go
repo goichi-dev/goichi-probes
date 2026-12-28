@@ -9,6 +9,7 @@ import (
 	"log"
 	"strconv"
 	"strings"
+	"syscall/js"
 	"time"
 
 	"github.com/goichi-dev/goichi"
@@ -70,6 +71,11 @@ func bindings(r *goichi.Router) {
 		})
 	})
 
+	r.GET("/worker/later-goroutine", func(c goichi.Context) error {
+		go workers.WaitUntil(nil, func() { log.Print("later from a goroutine") })
+		return c.Text(program)
+	})
+
 	limit := workers.RateLimiter(workers.RateLimiterConfig{Binding: "LIMIT", RetryAfter: 1500 * time.Millisecond})
 	r.GET("/worker/limit", func(c goichi.Context) error { return c.Text("in") }, limit)
 	r.GET("/worker/limit-named", func(c goichi.Context) error { return c.Text("in") },
@@ -78,6 +84,9 @@ func bindings(r *goichi.Router) {
 	r.GET("/worker/limit-wrong", func(c goichi.Context) error { return c.Text("in") }, workers.RateLimiter(workers.RateLimiterConfig{Binding: "SECRET"}))
 
 	r.GET("/worker/limit-fails", func(c goichi.Context) error { return c.Text("in") }, workers.RateLimiter(workers.RateLimiterConfig{Binding: "ASSETS"}))
+
+	r.GET("/worker/limit-odd", func(c goichi.Context) error { return c.Text("in") }, odd(js.Undefined()), limit)
+	r.GET("/worker/limit-text", func(c goichi.Context) error { return c.Text("in") }, odd(js.ValueOf("down")), limit)
 
 	asset := func(c goichi.Context) error { return workers.Assets(c, "ASSETS") }
 	r.NotFound = func(c goichi.Context) error {
@@ -136,11 +145,30 @@ func bindings(r *goichi.Router) {
 	})
 }
 
+// The runtime half of this program: a program that starts later replaces the global.
+var host = js.Global().Get("goichi")
+
+// odd makes the binding fail with a value that is no Error.
+func odd(reason js.Value) goichi.Middleware {
+	return func(next goichi.Handler) goichi.Handler {
+		return func(c goichi.Context) error {
+			kept := host.Get("limit")
+			limit := js.FuncOf(func(js.Value, []js.Value) any { return js.Global().Get("Promise").Call("reject", reason) })
+			defer limit.Release()
+			host.Set("limit", limit)
+			defer host.Set("limit", kept)
+			return next(c)
+		}
+	}
+}
+
 func scheduled(cron string, at time.Time) error {
 	log.Printf("scheduled %q at %d in %s", cron, at.UnixMilli(), program)
 	switch cron {
 	case "1 * * * *":
 		return errors.New("a run that failed")
+	case "3 * * * *":
+		workers.WaitUntil(nil, func() { time.Sleep(100 * time.Millisecond); log.Print("later on schedule") })
 	case "2 * * * *":
 		panic("a run that panicked")
 	}
