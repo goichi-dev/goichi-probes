@@ -125,7 +125,7 @@ func pairLayers() []layer {
 		{name: "session", use: func() goichi.Middleware {
 			return session.New(session.Config{Store: session.NewMemoryStore()})
 		}, good: none},
-		plain("Compress", middleware.Compress),
+		plain("Compress", func() goichi.Middleware { return middleware.Compress() }),
 		plain("ETag", middleware.ETag),
 		plain("Timeout", func() goichi.Middleware { return middleware.Timeout(20 * time.Second) }),
 		plain("BodyLimit", func() goichi.Middleware { return middleware.BodyLimit(1000) }),
