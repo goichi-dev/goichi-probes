@@ -86,7 +86,8 @@ func main() {
 		})
 	})
 	r.GET("/worker/exit", func(goichi.Context) error { os.Exit(3); return nil })
-	workers.Serve(r, workers.Config{MaxRequestBodySize: routes.MaxBody})
+	bindings(r)
+	workers.Serve(r, workers.Config{MaxRequestBodySize: routes.MaxBody, Scheduled: scheduled})
 }
 
 func down(n int) int {
