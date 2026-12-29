@@ -283,6 +283,26 @@ type fetched struct {
 	OK                               bool
 }
 
+// The router and the assets read a path each on their own. What a key guards must not come out
+// under another spelling.
+func TestWorkerGuardsAssets(t *testing.T) {
+	key := "X-API-Key: a key for the staff"
+	if r := ask(t, worker, "GET", "/app/staff/plan.txt", "", key); r.code != 200 || !strings.Contains(r.body, "for the staff") {
+		t.Fatalf("with the key: %d %q", r.code, r.body)
+	}
+	for _, target := range []string{
+		"/app/staff/plan.txt", "/app/staff/", "/app/staff", "/app/%73taff/plan.txt", "/app%2fstaff/plan.txt", "/app%2Fstaff%2Fplan.txt",
+		"//app/staff/plan.txt", "/app//staff/plan.txt", "/app/x/../staff/plan.txt", "/app/x/%2e%2e/staff/plan.txt", "/app/x%2f..%2fstaff/plan.txt",
+		"/app/./staff/plan.txt", `/app\staff\plan.txt`, "/app%5cstaff%5cplan.txt", "/app%5Cstaff%5Cplan.txt", "/app/%5Cstaff/plan.txt", "/app/STAFF/plan.txt",
+		"/app/staff%2fplan.txt", "/app/staff;/plan.txt", "/app/staff%3B/plan.txt", "/app/staff%00/plan.txt", "/app/staff%20/plan.txt",
+		"/app/%2573taff/plan.txt", "/app/staff/plan.txt/", "/app/staff/index", "/app/staff.html", "/app/staff//plan.txt", "/app/staff%3Fx",
+	} {
+		if r := ask(t, worker, "GET", target, ""); strings.Contains(r.body, "for the staff") {
+			t.Errorf("%s sends a guarded file without the key: %d %q", target, r.code, r.body)
+		}
+	}
+}
+
 func TestWorkerCallsOut(t *testing.T) {
 	var mu sync.Mutex
 	gone := 0

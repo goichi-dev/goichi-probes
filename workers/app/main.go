@@ -6,6 +6,7 @@ package main
 import (
 	"crypto/rand"
 	"os"
+	"strings"
 	"syscall/js"
 	"time"
 
@@ -26,6 +27,11 @@ func main() {
 	r := workers.NewRouter()
 	routes.Add(r)
 	r.GET("/worker/program", func(c goichi.Context) error { return c.Text(program) })
+	r.GET("/worker/token", func(c goichi.Context) error { return c.Text("in") }, middleware.JWT(middleware.JWTConfig{Secret: strings.Repeat("k", 32)}))
+	r.GET("/worker/header", func(c goichi.Context) error {
+		c.RequestCtx.Response.Header.Set("X-Name", c.Query("name"))
+		return c.Text(program)
+	})
 	r.GET("/worker/quick", func(c goichi.Context) error { return c.Text(program) }, middleware.Timeout(5*time.Second))
 	r.GET("/worker/promise", func(c goichi.Context) error {
 		kept := make(chan struct{})
@@ -56,7 +62,7 @@ func main() {
 		return c.Text(program)
 	})
 	r.GET("/worker/grown", func(c goichi.Context) error {
-		large = make([]byte, 20<<20)
+		large = make([]byte, 16<<20)
 		time.Sleep(300 * time.Millisecond)
 		return c.Text(program)
 	})
