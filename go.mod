@@ -9,12 +9,12 @@ require (
 	github.com/goccy/go-json v0.12.0
 	github.com/goichi-dev/goichi v0.30.2
 	github.com/goichi-dev/goichi/autotls v0.1.0
-	github.com/goichi-dev/goichi/middleware/rediscache v0.1.0
-	github.com/goichi-dev/goichi/middleware/redisidempotency v0.1.1-0.20261229150551-e313894f75bc
-	github.com/goichi-dev/goichi/middleware/redislimit v0.1.0
+	github.com/goichi-dev/goichi/middleware/rediscache v0.1.1-0.20261229151632-9d3ebfb088c0
+	github.com/goichi-dev/goichi/middleware/redisidempotency v0.1.1-0.20261229151632-9d3ebfb088c0
+	github.com/goichi-dev/goichi/middleware/redislimit v0.1.1-0.20261229151632-9d3ebfb088c0
 	github.com/goichi-dev/goichi/otel v0.3.2
-	github.com/goichi-dev/goichi/pubsub/redisbroker v0.1.1-0.20261229150551-e313894f75bc
-	github.com/goichi-dev/goichi/session/redisstore v0.1.0
+	github.com/goichi-dev/goichi/pubsub/redisbroker v0.1.1-0.20261229151632-9d3ebfb088c0
+	github.com/goichi-dev/goichi/session/redisstore v0.1.1-0.20261229151632-9d3ebfb088c0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/redis/go-redis/v9 v9.24.1
