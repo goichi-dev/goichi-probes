@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,6 +27,10 @@ type cluster struct {
 	nodes     map[string]*exec.Cmd
 	addrs     []string
 	sentinels []string
+	// gone are addresses that do not even refuse a connection.
+	gone sync.Map
+	// first are the Sentinels a client is told of, when not all.
+	first []string
 }
 
 func freePort(t *testing.T) string {
@@ -220,12 +225,30 @@ func (c *cluster) failover() {
 	})
 }
 
+// client is what the README of goichi tells an app to use.
 func (c *cluster) client() *redis.Client {
+	sentinels := c.sentinels
+	if c.first != nil {
+		sentinels = c.first
+	}
+	dialer := &net.Dialer{Timeout: time.Second}
 	rdb := redis.NewFailoverClient(&redis.FailoverOptions{
 		MasterName:       masterName,
-		SentinelAddrs:    c.sentinels,
+		SentinelAddrs:    sentinels,
 		SentinelPassword: sentinelPass,
 		Password:         redisPass,
+		Dialer: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if _, gone := c.gone.Load(addr); gone {
+				ctx, cancel := context.WithTimeout(ctx, dialer.Timeout)
+				defer cancel()
+				<-ctx.Done()
+				return nil, &net.OpError{Op: "dial", Net: network, Err: ctx.Err()}
+			}
+			return dialer.DialContext(ctx, network, addr)
+		},
+		DialTimeout:   15 * time.Second,
+		DialerRetries: 1,
+		ReadTimeout:   time.Second,
 	})
 	c.t.Cleanup(func() { _ = rdb.Close() })
 	return rdb

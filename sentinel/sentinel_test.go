@@ -23,11 +23,14 @@ import (
 const recovery = 20 * time.Second
 
 func TestStoresFollowTheMaster(t *testing.T) {
-	for _, how := range []string{"killed", "asked"} {
+	for _, how := range []string{"killed", "asked", "frozen", "gone"} {
 		t.Run(how, func(t *testing.T) {
 			t.Parallel()
 			c := newCluster(t)
 			ctx := context.Background()
+			if how == "frozen" || how == "gone" {
+				c.first = c.sentinels[:1]
+			}
 			rdb, other := c.client(), c.client()
 			sessions, limits := redisstore.New(rdb), redislimit.New(rdb)
 			cache, idem := rediscache.New(rdb), redisidempotency.New(rdb)
@@ -68,10 +71,22 @@ func TestStoresFollowTheMaster(t *testing.T) {
 			old := c.addrs[0]
 			c.synced(old)
 			start := time.Now()
-			if how == "killed" {
+			switch how {
+			case "killed":
 				c.kill(old)
-			} else {
+			case "asked":
 				c.failover()
+			case "frozen", "gone":
+				// The machine of the master and of the Sentinel the clients ask.
+				for _, addr := range []string{old, c.sentinels[0]} {
+					if err := freeze(c.nodes[addr].Process); err != nil {
+						t.Fatal(err)
+					}
+					if how == "gone" {
+						c.gone.Store(addr, true)
+					}
+				}
+				c.sentinels = c.sentinels[1:]
 			}
 
 			failed, last := 0, error(nil)
