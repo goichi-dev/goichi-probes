@@ -89,6 +89,7 @@ func main() {
 	bindings(r)
 	buckets(r)
 	queues(r)
+	hubs(r)
 	workers.Serve(r, workers.Config{MaxRequestBodySize: routes.MaxBody, Scheduled: scheduled, Queue: consume})
 }
 

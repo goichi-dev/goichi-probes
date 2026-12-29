@@ -28,6 +28,7 @@ type order struct {
 }
 
 func Add(r *goichi.Router) {
+	pushes(r)
 	r.GET("/", func(c goichi.Context) error { return c.Text("home") })
 	echo := func(c goichi.Context) error {
 		return c.JSON(goichi.Map{"method": c.Method(), "path": c.Path(), "name": c.Param("name"), "rest": c.Param("rest"), "q": c.Query("q")})
