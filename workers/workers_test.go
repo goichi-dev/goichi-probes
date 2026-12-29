@@ -312,6 +312,9 @@ func TestWorkerBodyLimit(t *testing.T) {
 	if r := ask(t, worker, "POST", "/body", over); r.code != 413 {
 		t.Errorf("a body over the limit gets %d", r.code)
 	}
+	if r := ask(t, worker, "POST", "/body", over[1:]); r.code != 200 {
+		t.Errorf("a body at the limit gets %d", r.code)
+	}
 	for _, size := range []int{routes.MaxBody, routes.MaxBody + 1, 20 * routes.MaxBody} {
 		conn, err := net.Dial("tcp", worker)
 		if err != nil {

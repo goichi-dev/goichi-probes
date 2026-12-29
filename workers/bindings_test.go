@@ -1,6 +1,8 @@
 package workers
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/pbkdf2"
 	"crypto/sha256"
 	"encoding/hex"
@@ -306,6 +308,14 @@ func TestWorkerCallsOut(t *testing.T) {
 			}
 		case "/large":
 			w.Write(make([]byte, 1<<20))
+		case "/packed":
+			var b bytes.Buffer
+			z := gzip.NewWriter(&b)
+			_, _ = z.Write(make([]byte, 2<<10))
+			_ = z.Close()
+			w.Header().Set("Content-Encoding", "gzip")
+			w.Header().Set("Content-Length", strconv.Itoa(b.Len()))
+			_, _ = w.Write(b.Bytes())
 		case "/full":
 			w.Write(make([]byte, 1<<10))
 		case "/to":
@@ -349,6 +359,9 @@ func TestWorkerCallsOut(t *testing.T) {
 	}
 	if f = do(map[string]any{"client": "local", "url": up.URL + "/large?secret"}); !f.Large {
 		t.Errorf("an answer over the limit: %+v", f)
+	}
+	if f = do(map[string]any{"client": "local", "url": up.URL + "/packed"}); !f.Large {
+		t.Errorf("a short answer that unpacks to 2 KB passes a limit of 1 KB: %+v", f)
 	}
 	if f = do(map[string]any{"client": "local", "url": up.URL + "/full"}); len(f.Body) != 1<<10 {
 		t.Errorf("an answer at the limit: %+v", f)
