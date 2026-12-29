@@ -1,0 +1,232 @@
+package sentinel
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+)
+
+const (
+	masterName   = "probe"
+	redisPass    = "redis-secret"
+	sentinelPass = "sentinel-secret"
+)
+
+// cluster is one Redis master, two replicas and three Sentinels, each a process of its own.
+type cluster struct {
+	t         *testing.T
+	dir       string
+	nodes     map[string]*exec.Cmd
+	addrs     []string
+	sentinels []string
+}
+
+func freePort(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	_, port, _ := net.SplitHostPort(l.Addr().String())
+	return port
+}
+
+func newCluster(t *testing.T) *cluster {
+	t.Helper()
+	if os.Getenv("REDIS_SERVER") == "" {
+		t.Skip("REDIS_SERVER, the path of a redis-server program, is not set")
+	}
+	c := &cluster{t: t, dir: t.TempDir(), nodes: map[string]*exec.Cmd{}}
+	t.Cleanup(func() {
+		for addr := range c.nodes {
+			c.kill(addr)
+		}
+	})
+	for i := range 3 {
+		addr := "127.0.0.1:" + freePort(t)
+		c.addrs = append(c.addrs, addr)
+		c.start(addr, i > 0)
+	}
+	for range 3 {
+		port := freePort(t)
+		addr := "127.0.0.1:" + port
+		_, master, _ := net.SplitHostPort(c.addrs[0])
+		text := fmt.Sprintf(`port %s
+bind 127.0.0.1
+requirepass %s
+sentinel sentinel-pass %s
+sentinel monitor %s 127.0.0.1 %s 2
+sentinel auth-pass %s %s
+sentinel down-after-milliseconds %s 1000
+sentinel failover-timeout %s 6000
+`, port, sentinelPass, sentinelPass, masterName, master, masterName, redisPass, masterName, masterName)
+		if err := os.MkdirAll(filepath.Join(c.dir, port), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(c.dir, port, "sentinel.conf"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		c.sentinels = append(c.sentinels, addr)
+		c.run(addr, port, "sentinel.conf", "--sentinel")
+	}
+	c.wait("the replicas and Sentinels to find each other", func(ctx context.Context) bool {
+		for _, addr := range c.sentinels {
+			s := c.sentinel(addr)
+			info, err := s.Master(ctx, masterName).Result()
+			_ = s.Close()
+			if err != nil || info["num-other-sentinels"] != "2" || info["num-slaves"] != "2" || info["flags"] != "master" {
+				return false
+			}
+		}
+		return c.replicas(ctx, c.addrs[0]) == 2
+	})
+	return c
+}
+
+func (c *cluster) start(addr string, replica bool) {
+	_, port, _ := net.SplitHostPort(addr)
+	args := []string{"--port", port, "--bind", "127.0.0.1", "--save", "", "--requirepass", redisPass, "--masterauth", redisPass, "--repl-diskless-sync-delay", "0"}
+	if replica {
+		_, master, _ := net.SplitHostPort(c.addrs[0])
+		args = append(args, "--replicaof", "127.0.0.1", master)
+	}
+	c.run(addr, port, args...)
+}
+
+func (c *cluster) run(addr, port string, args ...string) {
+	c.t.Helper()
+	dir := filepath.Join(c.dir, port)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		c.t.Fatal(err)
+	}
+	log, err := os.OpenFile(filepath.Join(c.dir, port+".log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer log.Close()
+	cmd := exec.Command(os.Getenv("REDIS_SERVER"), args...)
+	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, log, log
+	if err := cmd.Start(); err != nil {
+		c.t.Fatal(err)
+	}
+	c.nodes[addr] = cmd
+	c.wait(addr+" to listen", func(context.Context) bool {
+		conn, err := net.DialTimeout("tcp", addr, time.Second)
+		if err != nil {
+			return false
+		}
+		_ = conn.Close()
+		return true
+	})
+}
+
+// kill ends a node at once, as kill -9 does.
+func (c *cluster) kill(addr string) {
+	if cmd := c.nodes[addr]; cmd != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		delete(c.nodes, addr)
+	}
+}
+
+func (c *cluster) wait(what string, done func(context.Context) bool) {
+	c.t.Helper()
+	for end := time.Now().Add(40 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ok := done(ctx)
+		cancel()
+		if ok {
+			return
+		}
+	}
+	logs, _ := filepath.Glob(filepath.Join(c.dir, "*.log"))
+	for _, l := range logs {
+		b, _ := os.ReadFile(l)
+		c.t.Logf("%s\n%s", filepath.Base(l), b[max(0, len(b)-600):])
+	}
+	c.t.Fatalf("waited too long for %s", what)
+}
+
+func (c *cluster) node(addr string) *redis.Client {
+	return redis.NewClient(&redis.Options{Addr: addr, Password: redisPass, MaxRetries: -1})
+}
+
+func (c *cluster) sentinel(addr string) *redis.SentinelClient {
+	return redis.NewSentinelClient(&redis.Options{Addr: addr, Password: sentinelPass, MaxRetries: -1})
+}
+
+func (c *cluster) replicas(ctx context.Context, master string) int {
+	n := c.node(master)
+	defer n.Close()
+	role, err := n.Do(ctx, "ROLE").Slice()
+	if err != nil || len(role) < 3 || role[0] != "master" {
+		return -1
+	}
+	list, _ := role[2].([]any)
+	return len(list)
+}
+
+// master is what most Sentinels say.
+func (c *cluster) master(ctx context.Context) string {
+	votes := map[string]int{}
+	for _, addr := range c.sentinels {
+		if c.nodes[addr] == nil {
+			continue
+		}
+		s := c.sentinel(addr)
+		at, err := s.GetMasterAddrByName(ctx, masterName).Result()
+		_ = s.Close()
+		if err == nil && len(at) == 2 {
+			at := net.JoinHostPort(at[0], at[1])
+			if votes[at]++; votes[at] == 2 {
+				return at
+			}
+		}
+	}
+	return ""
+}
+
+// synced makes what was written so far reach both replicas.
+func (c *cluster) synced(master string) {
+	c.t.Helper()
+	c.wait("the replicas to catch up", func(ctx context.Context) bool {
+		n := c.node(master)
+		defer n.Close()
+		conn := n.Conn()
+		defer conn.Close()
+		if err := conn.Set(ctx, "probe-sync", "1", time.Minute).Err(); err != nil {
+			return false
+		}
+		got, err := conn.Wait(ctx, 2, time.Second).Result()
+		return err == nil && got == 2
+	})
+}
+
+// failover asks a Sentinel to make another node the master; the old one stays up.
+func (c *cluster) failover() {
+	c.t.Helper()
+	c.wait("a Sentinel to take the failover", func(ctx context.Context) bool {
+		s := c.sentinel(c.sentinels[0])
+		defer s.Close()
+		return s.Failover(ctx, masterName).Err() == nil
+	})
+}
+
+func (c *cluster) client() *redis.Client {
+	rdb := redis.NewFailoverClient(&redis.FailoverOptions{
+		MasterName:       masterName,
+		SentinelAddrs:    c.sentinels,
+		SentinelPassword: sentinelPass,
+		Password:         redisPass,
+	})
+	c.t.Cleanup(func() { _ = rdb.Close() })
+	return rdb
+}
