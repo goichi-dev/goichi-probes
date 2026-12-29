@@ -12,7 +12,7 @@ require (
 	github.com/goichi-dev/goichi/middleware/rediscache v0.1.0
 	github.com/goichi-dev/goichi/middleware/redisidempotency v0.1.0
 	github.com/goichi-dev/goichi/middleware/redislimit v0.1.0
-	github.com/goichi-dev/goichi/otel v0.3.1
+	github.com/goichi-dev/goichi/otel v0.3.2
 	github.com/goichi-dev/goichi/pubsub/redisbroker v0.1.0
 	github.com/goichi-dev/goichi/session/redisstore v0.1.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
@@ -22,6 +22,7 @@ require (
 	github.com/vektah/gqlparser/v2 v2.5.67
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0
+	go.opentelemetry.io/otel/trace v1.48.0
 	golang.org/x/net v0.65.0
 	google.golang.org/grpc v1.86.0
 )
@@ -51,7 +52,6 @@ require (
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/otel/log v1.48.0 // indirect
 	go.opentelemetry.io/otel/metric v1.48.0 // indirect
-	go.opentelemetry.io/otel/trace v1.48.0 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
 	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/oauth2 v0.37.0 // indirect
