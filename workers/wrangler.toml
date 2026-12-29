@@ -10,6 +10,24 @@ SECRET = "kept-from-clients"
 binding = "FILES"
 bucket_name = "goichi-probe"
 
+[[queues.producers]]
+binding = "JOBS"
+queue = "goichi-probe-jobs"
+
+[[queues.producers]]
+binding = "OTHER"
+queue = "goichi-probe-other"
+
+[[queues.consumers]]
+queue = "goichi-probe-jobs"
+max_batch_timeout = 1
+max_retries = 2
+dead_letter_queue = "goichi-probe-other"
+
+[[queues.consumers]]
+queue = "goichi-probe-other"
+max_batch_timeout = 1
+
 [assets]
 directory = "assets"
 binding = "ASSETS"
