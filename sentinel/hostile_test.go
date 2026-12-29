@@ -27,8 +27,13 @@ func server(t *testing.T, reply string) (addr string, asked *atomic.Int64) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return l.Addr().String(), serve(t, l, reply)
+}
+
+func serve(t *testing.T, l net.Listener, reply string) *atomic.Int64 {
+	t.Helper()
 	t.Cleanup(func() { _ = l.Close() })
-	asked = new(atomic.Int64)
+	asked := new(atomic.Int64)
 	go func() {
 		for {
 			c, err := l.Accept()
@@ -60,7 +65,7 @@ func server(t *testing.T, reply string) (addr string, asked *atomic.Int64) {
 			}()
 		}
 	}()
-	return l.Addr().String(), asked
+	return asked
 }
 
 // command reads one command and returns its name.
