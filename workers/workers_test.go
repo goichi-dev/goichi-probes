@@ -3,6 +3,7 @@ package workers
 import (
 	"bufio"
 	"bytes"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -346,6 +347,77 @@ func TestWorkerBodyLimit(t *testing.T) {
 }
 
 // TestWorkerKeepsClientsApart runs many at once, some of which leave.
+// A program takes about 10 MB of the 128 MB a Worker has. A client that sends its body slowly
+// must not hold one, or a dozen of them end the Worker for everybody.
+func TestWorkerSlowBodies(t *testing.T) {
+	program := func() string { return ask(t, worker, "GET", "/worker/program", "").body }
+	before := program()
+	for _, head := range []string{"Content-Length: 1000\r\n\r\nabc", "Transfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n"} {
+		for range 20 {
+			conn, err := net.Dial("tcp", worker)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			if _, err := io.WriteString(conn, "POST /body HTTP/1.1\r\nHost: app.test\r\n"+head); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	time.Sleep(2 * time.Second)
+	if after := program(); after != before {
+		t.Errorf("requests whose body is not there yet hold programs: %s answered before, %s now", before, after)
+	}
+}
+
+// What a client can send must not end the program that reads it: the next one costs ten times the
+// CPU of a request.
+func TestWorkerKeepsItsProgram(t *testing.T) {
+	program := func() string { return ask(t, worker, "GET", "/worker/program", "").body }
+	b64 := base64.RawURLEncoding
+	deep := func(n int) string {
+		return b64.EncodeToString([]byte(`{"a":` + strings.Repeat("[", n) + strings.Repeat("]", n) + "}"))
+	}
+	head := b64.EncodeToString([]byte(`{"alg":"HS256","typ":"JWT"}`))
+	before := program()
+	for name, attack := range map[string]func(){
+		"a body that breaks off": func() {
+			for range 5 {
+				conn, err := net.Dial("tcp", worker)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, _ = io.WriteString(conn, "POST /body HTTP/1.1\r\nHost: app.test\r\nContent-Length: 1000\r\n\r\nabc")
+				time.Sleep(50 * time.Millisecond)
+				conn.Close()
+			}
+			time.Sleep(200 * time.Millisecond)
+		},
+		"a token that nests": func() {
+			for _, n := range []int{900, 5000, 7500, 9000} {
+				for _, token := range []string{head + "." + deep(n) + ".x", deep(n) + ".e30.x", head + "." + deep(n) + "=.x"} {
+					if r := ask(t, worker, "GET", "/worker/token", "", "Authorization: Bearer "+token); r.code != 401 {
+						t.Errorf("a token %d deep gets %d", n, r.code)
+					}
+				}
+			}
+		},
+		"a value no header can have": func() {
+			for _, v := range []string{"a%00b", "%00", "%80", "%e0%b9%84"} {
+				if r := ask(t, worker, "GET", "/worker/header?name="+v, ""); r.code != 200 && r.code != 500 {
+					t.Errorf("%s: %d", v, r.code)
+				}
+			}
+		},
+	} {
+		attack()
+		if after := program(); after != before {
+			t.Errorf("%s ends the program: %s answered before, %s now", name, before, after)
+			before = after
+		}
+	}
+}
+
 func TestWorkerKeepsClientsApart(t *testing.T) {
 	var all sync.WaitGroup
 	for i := range 60 {
@@ -463,7 +535,7 @@ func TestWorkerKeepsProgramsOfABurst(t *testing.T) {
 	}
 	first = burst("/worker/grown", 6)
 	if n := again(first, burst("/worker/busy", 6)); n < 1 || n > 3 {
-		t.Errorf("%d of 6 programs of over 20 MB get another request, want the few that fit in 64 MB", n)
+		t.Errorf("%d of 6 programs of over 16 MB get another request, want the few that fit in 64 MB", n)
 	}
 }
 

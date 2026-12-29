@@ -143,6 +143,12 @@ func TestWorkerHubSends(t *testing.T) {
 		}
 	}
 
+	// JavaScript reads both as U+FFFD, and two rooms or two users would become one.
+	for _, query := range []string{"room=shop%ff&all=1", "room=shop&tags=a%fe"} {
+		if r := ask(t, worker, "POST", "/worker/hub?"+query, "1", "Content-Type: application/json"); r.code != 500 {
+			t.Errorf("a name that is not UTF-8 is taken: %s %d %q", query, r.code, r.body)
+		}
+	}
 	order(t, "DELETE", "room=shop", "", "0")
 	order(t, "DELETE", "room=shop&tags=kitchen,staff,menu", "", "2")
 	if got := next(kitchen) + next(staff); got != "closed 4001closed 4001" {

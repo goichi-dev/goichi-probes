@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/goichi-dev/goichi"
+	"github.com/goichi-dev/goichi/middleware"
 	"github.com/goichi-dev/goichi/workers"
 )
 
@@ -96,6 +97,7 @@ func bindings(r *goichi.Router) {
 		return c.Bytes("application/json", []byte(`{"error":"not found"}`))
 	}
 	r.GET("/index.html", asset)
+	r.GET("/app/staff/*rest", asset, middleware.KeyAuth(middleware.KeyAuthConfig{Keys: []string{"a key for the staff"}}))
 	r.GET("/worker/asset-missing", func(c goichi.Context) error { return workers.Assets(c, "NO_ASSETS") })
 
 	clients := map[string]*workers.Client{
