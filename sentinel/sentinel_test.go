@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -23,10 +24,11 @@ import (
 const recovery = 20 * time.Second
 
 func TestStoresFollowTheMaster(t *testing.T) {
-	for _, how := range []string{"killed", "asked", "frozen", "gone"} {
-		t.Run(how, func(t *testing.T) {
+	for _, name := range []string{"killed", "asked", "frozen", "gone", "killed over TLS", "frozen over TLS"} {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			c := newCluster(t)
+			how, _, secure := strings.Cut(name, " over ")
+			c := startCluster(t, secure)
 			ctx := context.Background()
 			if how == "frozen" || how == "gone" {
 				c.first = c.sentinels[:1]

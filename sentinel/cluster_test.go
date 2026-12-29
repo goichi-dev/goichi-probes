@@ -2,11 +2,13 @@ package sentinel
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -31,6 +33,8 @@ type cluster struct {
 	gone sync.Map
 	// first are the Sentinels a client is told of, when not all.
 	first []string
+	// secure is how to connect when every node speaks TLS only.
+	secure *tls.Config
 }
 
 func freePort(t *testing.T) string {
@@ -46,10 +50,18 @@ func freePort(t *testing.T) string {
 
 func newCluster(t *testing.T) *cluster {
 	t.Helper()
+	return startCluster(t, false)
+}
+
+func startCluster(t *testing.T, secure bool) *cluster {
+	t.Helper()
 	if os.Getenv("REDIS_SERVER") == "" {
 		t.Skip("REDIS_SERVER, the path of a redis-server program, is not set")
 	}
 	c := &cluster{t: t, dir: t.TempDir(), nodes: map[string]*exec.Cmd{}}
+	if secure {
+		c.secure = certificates(t, c.dir)
+	}
 	t.Cleanup(func() {
 		for addr := range c.nodes {
 			c.kill(addr)
@@ -64,15 +76,17 @@ func newCluster(t *testing.T) *cluster {
 		port := freePort(t)
 		addr := "127.0.0.1:" + port
 		_, master, _ := net.SplitHostPort(c.addrs[0])
-		text := fmt.Sprintf(`port %s
-bind 127.0.0.1
+		text := fmt.Sprintf(`bind 127.0.0.1
 requirepass %s
 sentinel sentinel-pass %s
 sentinel monitor %s 127.0.0.1 %s 2
 sentinel auth-pass %s %s
 sentinel down-after-milliseconds %s 1000
 sentinel failover-timeout %s 6000
-`, port, sentinelPass, sentinelPass, masterName, master, masterName, redisPass, masterName, masterName)
+`, sentinelPass, sentinelPass, masterName, master, masterName, redisPass, masterName, masterName)
+		for _, option := range c.listen(port) {
+			text += strings.Join(option, " ") + "\n"
+		}
 		if err := os.MkdirAll(filepath.Join(c.dir, port), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -96,9 +110,28 @@ sentinel failover-timeout %s 6000
 	return c
 }
 
+// listen are the options that make a node take connections on port.
+func (c *cluster) listen(port string) [][]string {
+	if c.secure == nil {
+		return [][]string{{"port", port}}
+	}
+	return [][]string{
+		{"port", "0"},
+		{"tls-port", port},
+		{"tls-cert-file", "../cert.pem"},
+		{"tls-key-file", "../key.pem"},
+		{"tls-ca-cert-file", "../ca.pem"},
+		{"tls-auth-clients", "no"},
+		{"tls-replication", "yes"},
+	}
+}
+
 func (c *cluster) start(addr string, replica bool) {
 	_, port, _ := net.SplitHostPort(addr)
-	args := []string{"--port", port, "--bind", "127.0.0.1", "--save", "", "--requirepass", redisPass, "--masterauth", redisPass, "--repl-diskless-sync-delay", "0"}
+	args := []string{"--bind", "127.0.0.1", "--save", "", "--requirepass", redisPass, "--masterauth", redisPass, "--repl-diskless-sync-delay", "0"}
+	for _, option := range c.listen(port) {
+		args = append(args, "--"+option[0], option[1])
+	}
 	if replica {
 		_, master, _ := net.SplitHostPort(c.addrs[0])
 		args = append(args, "--replicaof", "127.0.0.1", master)
@@ -161,11 +194,11 @@ func (c *cluster) wait(what string, done func(context.Context) bool) {
 }
 
 func (c *cluster) node(addr string) *redis.Client {
-	return redis.NewClient(&redis.Options{Addr: addr, Password: redisPass, MaxRetries: -1})
+	return redis.NewClient(&redis.Options{Addr: addr, Password: redisPass, MaxRetries: -1, TLSConfig: c.secure})
 }
 
 func (c *cluster) sentinel(addr string) *redis.SentinelClient {
-	return redis.NewSentinelClient(&redis.Options{Addr: addr, Password: sentinelPass, MaxRetries: -1})
+	return redis.NewSentinelClient(&redis.Options{Addr: addr, Password: sentinelPass, MaxRetries: -1, TLSConfig: c.secure})
 }
 
 func (c *cluster) replicas(ctx context.Context, master string) int {
@@ -232,6 +265,10 @@ func (c *cluster) client() *redis.Client {
 		sentinels = c.first
 	}
 	dialer := &net.Dialer{Timeout: time.Second}
+	dial := dialer.DialContext
+	if c.secure != nil {
+		dial = (&tls.Dialer{NetDialer: dialer, Config: c.secure}).DialContext
+	}
 	rdb := redis.NewFailoverClient(&redis.FailoverOptions{
 		MasterName:       masterName,
 		SentinelAddrs:    sentinels,
@@ -244,7 +281,7 @@ func (c *cluster) client() *redis.Client {
 				<-ctx.Done()
 				return nil, &net.OpError{Op: "dial", Net: network, Err: ctx.Err()}
 			}
-			return dialer.DialContext(ctx, network, addr)
+			return dial(ctx, network, addr)
 		},
 		DialTimeout:   15 * time.Second,
 		DialerRetries: 1,
