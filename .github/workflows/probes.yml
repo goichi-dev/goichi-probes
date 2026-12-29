@@ -77,7 +77,7 @@ jobs:
           - set: autotls, pubsub
             probes: autotls pubsub
           - set: rest
-            skip: options autotls pubsub
+            skip: options autotls pubsub sentinel
     services:
       redis:
         image: redis:8.6.10-alpine@sha256:5624857f9a20b7d187dcf8d14b2aa7a5e4bf853ffb8658ceb83b6dfa74d6ab22
@@ -122,7 +122,7 @@ jobs:
           - set: ratelimit, shutdown
             probes: errors shutdown crosstalk ratelimit
           - set: rest
-            skip: options autotls pubsub errors shutdown crosstalk ratelimit release ipv6 mcphttp workers
+            skip: options autotls pubsub sentinel errors shutdown crosstalk ratelimit release ipv6 mcphttp workers
     services:
       redis:
         image: redis:8.6.10-alpine@sha256:5624857f9a20b7d187dcf8d14b2aa7a5e4bf853ffb8658ceb83b6dfa74d6ab22
@@ -153,8 +153,44 @@ jobs:
           SKIP: ${{ matrix.skip }}
         run: bash run.sh
 
+  # Redis, its replicas and Sentinels as processes on the runner, with the oldest version
+  # goichi supports and the newest.
+  sentinel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27'
+          check-latest: true
+          cache: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: failovers on each Redis
+        env:
+          GOICHI_REF: ${{ github.event_name == 'schedule' && 'master' || inputs.ref }}
+          GOFLAGS: -race
+          PROBES: sentinel
+          IMAGES: >-
+            redis:7.0-alpine@sha256:c9d92d840fd011c908f040592857c724ae6d877f2aba5c40ad963276507386b2
+            redis:8.2.3-alpine@sha256:08ad0b1d280850169a790dba1393ff7a90aef951fc19632cf4d3ce4f78e679ba
+            redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+        run: |
+          status=0
+          for image in $IMAGES; do
+            echo "=== ${image%@*}"
+            REDIS_SERVER=$(bash sentinel/server.sh "$image" "$(mktemp -d)")
+            export REDIS_SERVER
+            "$REDIS_SERVER" --version
+            bash run.sh || status=1
+          done
+          exit $status
+
   # Two targets in each job, so that all end together, and nine jobs, so that none
-  # waits: GitHub runs 20 of the organization at once, and 8 run above. Lint fails when a
+  # waits: GitHub runs 20 of the organization at once, and 9 run above. Lint fails when a
   # target is missing here. Leave a target in its part, where its corpus is.
   fuzz:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -215,7 +251,7 @@ jobs:
         run: bash run.sh
 
   report:
-    needs: [lint, probes, race, fuzz]
+    needs: [lint, probes, race, sentinel, fuzz]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -230,9 +266,10 @@ jobs:
           LINT_RESULT: ${{ needs.lint.result }}
           PROBES_RESULT: ${{ needs.probes.result }}
           RACE_RESULT: ${{ needs.race.result }}
+          SENTINEL_RESULT: ${{ needs.sentinel.result }}
           FUZZ_RESULT: ${{ needs.fuzz.result }}
         run: |
-          summary="lint: $LINT_RESULT, probes: $PROBES_RESULT, race detector: $RACE_RESULT, fuzzing: $FUZZ_RESULT"
+          summary="lint: $LINT_RESULT, probes: $PROBES_RESULT, race detector: $RACE_RESULT, Sentinel: $SENTINEL_RESULT, fuzzing: $FUZZ_RESULT"
           open=$(gh issue list -R "$REPO" --label probe-failure --state open --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
             gh issue comment "$open" -R "$REPO" --body "Failed again ($summary): $RUN_URL"
