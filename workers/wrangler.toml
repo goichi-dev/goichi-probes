@@ -6,6 +6,10 @@ send_metrics = false
 [vars]
 SECRET = "kept-from-clients"
 
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "goichi-probe"
+
 [assets]
 directory = "assets"
 binding = "ASSETS"

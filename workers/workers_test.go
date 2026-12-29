@@ -80,9 +80,12 @@ func run(m *testing.M) (int, error) {
 	if err := build(); err != nil {
 		return 1, err
 	}
+	if err := os.RemoveAll("build/state"); err != nil {
+		return 1, err
+	}
 	worker = freeAddr()
 	_, port, _ := net.SplitHostPort(worker)
-	cmd := exec.Command("node", "node_modules/wrangler/bin/wrangler.js", "dev", "--local", "--ip", "127.0.0.1", "--port", port, "--inspector-port", "0", "--show-interactive-dev-session=false")
+	cmd := exec.Command("node", "node_modules/wrangler/bin/wrangler.js", "dev", "--local", "--ip", "127.0.0.1", "--port", port, "--persist-to", "build/state", "--inspector-port", "0", "--show-interactive-dev-session=false")
 	cmd.Env = append(os.Environ(), "WRANGLER_SEND_METRICS=false", "CI=1")
 	cmd.Stdout, cmd.Stderr = workerLog, workerLog
 	if err := cmd.Start(); err != nil {
