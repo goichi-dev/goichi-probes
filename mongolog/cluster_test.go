@@ -82,7 +82,11 @@ func startSet(t *testing.T) *replicaSet {
 		{Key: "members", Value: members},
 		{Key: "settings", Value: bson.D{{Key: "electionTimeoutMillis", Value: 2500}, {Key: "heartbeatTimeoutSecs", Value: 1}}},
 	}}})
-	s.wait("a primary", func(ctx context.Context) bool { return s.primary(ctx) != "" })
+	// A member that still copies the data of the primary cannot take its place.
+	s.wait("a primary and two secondaries", func(ctx context.Context) bool {
+		primary, secondaries := s.states(ctx)
+		return primary != "" && secondaries == 2
+	})
 	return s
 }
 
@@ -140,20 +144,29 @@ func (s *replicaSet) command(addr string, cmd bson.D) {
 }
 
 func (s *replicaSet) primary(ctx context.Context) string {
+	addr, _ := s.states(ctx)
+	return addr
+}
+
+func (s *replicaSet) states(ctx context.Context) (primary string, secondaries int) {
 	for addr := range s.nodes {
 		c := s.direct(addr)
 		var hello struct {
-			Primary bool `bson:"isWritablePrimary"`
+			Primary   bool `bson:"isWritablePrimary"`
+			Secondary bool `bson:"secondary"`
 		}
 		ctx, cancel := context.WithTimeout(ctx, time.Second)
 		err := c.Database("admin").RunCommand(ctx, bson.D{{Key: "hello", Value: 1}}).Decode(&hello)
 		_ = c.Disconnect(ctx)
 		cancel()
 		if err == nil && hello.Primary {
-			return addr
+			primary = addr
+		}
+		if err == nil && hello.Secondary {
+			secondaries++
 		}
 	}
-	return ""
+	return primary, secondaries
 }
 
 // client is what the README of goichi tells an app to use.
