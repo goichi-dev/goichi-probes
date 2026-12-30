@@ -77,7 +77,7 @@ jobs:
           - set: autotls, pubsub
             probes: autotls pubsub
           - set: rest
-            skip: options autotls pubsub sentinel
+            skip: options autotls pubsub sentinel mongolog
     services:
       redis:
         image: redis:8.6.10-alpine@sha256:5624857f9a20b7d187dcf8d14b2aa7a5e4bf853ffb8658ceb83b6dfa74d6ab22
@@ -122,7 +122,7 @@ jobs:
           - set: ratelimit, shutdown
             probes: errors shutdown crosstalk ratelimit
           - set: rest
-            skip: options autotls pubsub sentinel errors shutdown crosstalk ratelimit release ipv6 mcphttp workers
+            skip: options autotls pubsub sentinel mongolog errors shutdown crosstalk ratelimit release ipv6 mcphttp workers
     services:
       redis:
         image: redis:8.6.10-alpine@sha256:5624857f9a20b7d187dcf8d14b2aa7a5e4bf853ffb8658ceb83b6dfa74d6ab22
@@ -189,8 +189,43 @@ jobs:
           done
           exit $status
 
-  # Two targets in each job, so that all end together, and nine jobs, so that none
-  # waits: GitHub runs 20 of the organization at once, and 9 run above. Lint fails when a
+  # MongoDB replica sets as processes on the runner, with the oldest version
+  # goichi supports and the newest.
+  mongo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27'
+          check-latest: true
+          cache: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: failovers on each MongoDB
+        env:
+          GOICHI_REF: ${{ github.event_name == 'schedule' && 'master' || inputs.ref }}
+          GOFLAGS: -race
+          PROBES: mongolog
+          IMAGES: >-
+            mongo:4.4.30@sha256:4be76f674fc4b27859816811b8baa3c51830eb1dbf4ca81a51e26b79edd662ef
+            mongo:9.0.9@sha256:798193aa1672bb8afd04afd2d1cca5db88e9f2f4a269215e984fbb9ecebcdee5
+        run: |
+          status=0
+          for image in $IMAGES; do
+            echo "=== ${image%@*}"
+            MONGO_SERVER=$(bash mongolog/server.sh "$image" "$(mktemp -d)")
+            export MONGO_SERVER
+            "$MONGO_SERVER" --version
+            bash run.sh || status=1
+          done
+          exit $status
+
+  # Two targets in each job, so that all end together, and ten jobs, so that none
+  # waits: GitHub runs 20 of the organization at once, and 10 run above. Lint fails when a
   # target is missing here. Leave a target in its part, where its corpus is.
   fuzz:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -218,6 +253,8 @@ jobs:
             targets: FuzzSetCookie FuzzTypedBind
           - part: 9
             targets: FuzzWebhook FuzzWrapHTTP
+          - part: 10
+            targets: FuzzRequestLogBody
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -251,7 +288,7 @@ jobs:
         run: bash run.sh
 
   report:
-    needs: [lint, probes, race, sentinel, fuzz]
+    needs: [lint, probes, race, sentinel, mongo, fuzz]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -267,9 +304,10 @@ jobs:
           PROBES_RESULT: ${{ needs.probes.result }}
           RACE_RESULT: ${{ needs.race.result }}
           SENTINEL_RESULT: ${{ needs.sentinel.result }}
+          MONGO_RESULT: ${{ needs.mongo.result }}
           FUZZ_RESULT: ${{ needs.fuzz.result }}
         run: |
-          summary="lint: $LINT_RESULT, probes: $PROBES_RESULT, race detector: $RACE_RESULT, Sentinel: $SENTINEL_RESULT, fuzzing: $FUZZ_RESULT"
+          summary="lint: $LINT_RESULT, probes: $PROBES_RESULT, race detector: $RACE_RESULT, Sentinel: $SENTINEL_RESULT, MongoDB: $MONGO_RESULT, fuzzing: $FUZZ_RESULT"
           open=$(gh issue list -R "$REPO" --label probe-failure --state open --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
             gh issue comment "$open" -R "$REPO" --body "Failed again ($summary): $RUN_URL"

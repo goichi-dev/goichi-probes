@@ -8,8 +8,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,6 +23,8 @@ const (
 	redisPass    = "redis-secret"
 	sentinelPass = "sentinel-secret"
 )
+
+var ports atomic.Int64
 
 // cluster is one Redis master, two replicas and three Sentinels, each a process of its own.
 type cluster struct {
@@ -37,15 +41,19 @@ type cluster struct {
 	secure *tls.Config
 }
 
+// freePort hands out ports below the range the system takes the ports of outgoing connections from.
+// One from there can be gone before the server of a test listens on it.
 func freePort(t *testing.T) string {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	for range 5000 {
+		port := strconv.Itoa(20000 + (os.Getpid()*50+int(ports.Add(1)))%10000)
+		if l, err := net.Listen("tcp", "127.0.0.1:"+port); err == nil {
+			_ = l.Close()
+			return port
+		}
 	}
-	defer l.Close()
-	_, port, _ := net.SplitHostPort(l.Addr().String())
-	return port
+	t.Fatal("no free port")
+	return ""
 }
 
 func newCluster(t *testing.T) *cluster {
