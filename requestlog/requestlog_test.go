@@ -126,6 +126,8 @@ func TestQueue(t *testing.T) {
 					t.Errorf("%+v of %d requests and one after Close", st, c.requests)
 				}
 				time.Sleep(2 * time.Hour)
+				m.mu.Lock()
+				defer m.mu.Unlock()
 				for id, n := range m.ids {
 					if n != 1 {
 						t.Errorf("%v is there %d times", id, n)

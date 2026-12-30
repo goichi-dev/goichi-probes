@@ -63,7 +63,7 @@ func startSet(t *testing.T) *replicaSet {
 	s.command(s.addrs[0], bson.D{{Key: "replSetInitiate", Value: bson.D{
 		{Key: "_id", Value: setName},
 		{Key: "members", Value: members},
-		{Key: "settings", Value: bson.D{{Key: "electionTimeoutMillis", Value: 1000}, {Key: "heartbeatTimeoutSecs", Value: 1}}},
+		{Key: "settings", Value: bson.D{{Key: "electionTimeoutMillis", Value: 2500}, {Key: "heartbeatTimeoutSecs", Value: 1}}},
 	}}})
 	s.wait("a primary", func(ctx context.Context) bool { return s.primary(ctx) != "" })
 	return s
