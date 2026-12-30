@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -87,6 +88,13 @@ func startSet(t *testing.T) *replicaSet {
 		primary, secondaries := s.states(ctx)
 		return primary != "" && secondaries == 2
 	})
+	// Nor can one that has not found the primary yet: MongoDB 4.4 asks a server that hangs for 30 seconds
+	// before it looks at another, and no write reaches a majority until then.
+	all := s.client().Database("probe").Collection("ready", options.Collection().SetWriteConcern(&writeconcern.WriteConcern{W: 3}))
+	s.wait("a write on all three", func(ctx context.Context) bool {
+		_, err := all.InsertOne(ctx, bson.D{})
+		return err == nil
+	})
 	return s
 }
 
@@ -108,12 +116,26 @@ func (s *replicaSet) wait(what string, done func(context.Context) bool) {
 			return
 		}
 	}
+	s.explain()
+	s.t.Fatalf("waited too long for %s", what)
+}
+
+// explain logs what the servers wrote last about the set.
+func (s *replicaSet) explain() {
+	s.t.Helper()
+	primary, secondaries := s.states(context.Background())
+	s.t.Logf("primary %q, %d secondaries", primary, secondaries)
 	logs, _ := filepath.Glob(filepath.Join(s.dir, "*.log"))
 	for _, l := range logs {
 		b, _ := os.ReadFile(l)
-		s.t.Logf("%s\n%s", filepath.Base(l), b[max(0, len(b)-1500):])
+		var about []string
+		for line := range strings.Lines(string(b)) {
+			if strings.Contains(line, `"c":"ELECTION"`) || strings.Contains(line, `"c":"REPL`) {
+				about = append(about, line[:min(len(line), 400)])
+			}
+		}
+		s.t.Logf("%s\n%s", filepath.Base(l), strings.Join(about[max(0, len(about)-25):], ""))
 	}
-	s.t.Fatalf("waited too long for %s", what)
 }
 
 // direct talks to one server, whatever it is in the set.
