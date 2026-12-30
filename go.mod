@@ -7,9 +7,9 @@ require (
 	github.com/coder/websocket v1.8.17
 	github.com/eclipse/paho.mqtt.golang v1.5.2
 	github.com/goccy/go-json v0.12.0
-	github.com/goichi-dev/goichi v0.30.3-0.20261230025947-2902ef349a56
+	github.com/goichi-dev/goichi v0.30.3-0.20261230034445-2b356892643c
 	github.com/goichi-dev/goichi/autotls v0.1.0
-	github.com/goichi-dev/goichi/middleware/mongolog v0.0.0-20261230025947-2902ef349a56
+	github.com/goichi-dev/goichi/middleware/mongolog v0.0.0-20261230034445-2b356892643c
 	github.com/goichi-dev/goichi/middleware/rediscache v0.1.0
 	github.com/goichi-dev/goichi/middleware/redisidempotency v0.1.1
 	github.com/goichi-dev/goichi/middleware/redislimit v0.1.0
@@ -19,7 +19,7 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/redis/go-redis/v9 v9.24.1
-	github.com/valyala/fasthttp v1.84.0
+	github.com/valyala/fasthttp v1.85.0
 	github.com/vektah/gqlparser/v2 v2.5.67
 	go.mongodb.org/mongo-driver/v2 v2.11.0
 	go.opentelemetry.io/otel v1.48.0
@@ -58,7 +58,7 @@ require (
 	go.opentelemetry.io/otel/log v1.48.0 // indirect
 	go.opentelemetry.io/otel/metric v1.48.0 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
-	golang.org/x/crypto v0.61.0 // indirect
+	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/oauth2 v0.37.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
