@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,12 +20,29 @@ import (
 
 const setName = "probe"
 
+var ports atomic.Int64
+
 // replicaSet is three MongoDB servers, each a process of its own.
 type replicaSet struct {
 	t     *testing.T
 	dir   string
 	addrs []string
 	nodes map[string]*exec.Cmd
+}
+
+// freePort hands out ports below the range the system takes the ports of outgoing connections from.
+// One from there can be gone before the server of a test listens on it.
+func freePort(t *testing.T) string {
+	t.Helper()
+	for range 5000 {
+		port := strconv.Itoa(20000 + (os.Getpid()*50+int(ports.Add(1)))%10000)
+		if l, err := net.Listen("tcp", "127.0.0.1:"+port); err == nil {
+			_ = l.Close()
+			return port
+		}
+	}
+	t.Fatal("no free port")
+	return ""
 }
 
 func startSet(t *testing.T) *replicaSet {
@@ -40,19 +59,17 @@ func startSet(t *testing.T) *replicaSet {
 	})
 	var members bson.A
 	for i := range 3 {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		addr := l.Addr().String()
-		_ = l.Close()
-		_, port, _ := net.SplitHostPort(addr)
+		port := freePort(t)
+		addr := net.JoinHostPort("127.0.0.1", port)
 		dir := filepath.Join(s.dir, port)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
+		// Without the two timeouts a secondary reads for up to a minute from a primary that hangs, and
+		// no write reaches a majority until it asks the new one.
 		cmd := exec.Command(program, "--replSet", setName, "--bind_ip", "127.0.0.1", "--port", port, "--dbpath", dir,
-			"--logpath", filepath.Join(s.dir, port+".log"), "--wiredTigerCacheSizeGB", "0.25", "--oplogSize", "64")
+			"--logpath", filepath.Join(s.dir, port+".log"), "--wiredTigerCacheSizeGB", "0.25", "--oplogSize", "64",
+			"--setParameter", "oplogNetworkTimeoutBufferSeconds=1", "--setParameter", "oplogInitialFindMaxSeconds=2")
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
