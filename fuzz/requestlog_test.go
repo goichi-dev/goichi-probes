@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -12,6 +13,10 @@ import (
 	"github.com/goichi-dev/goichi/middleware"
 	"github.com/valyala/fasthttp"
 )
+
+var secretNames = regexp.MustCompile(`password|passwd|passphrase|secret|apikey|privatekey|credential|token$|` +
+	`^(pwd|passcode|authorization|cookie|setcookie|session|sessionid|jwt|otp|totp|pin|codeverifier|clientassertion|` +
+	`assertion|signature|sig|cvv|cvc|cardnumber)$`)
 
 type kept chan middleware.RequestRecord
 
@@ -22,16 +27,26 @@ func (k kept) WriteRequests(_ context.Context, r []middleware.RequestRecord) err
 	return nil
 }
 
+// secretName follows middleware/secrets.go of goichi, for a name and for the parts of a.b and a[b].
+func secretName(name string) bool {
+	name = strings.NewReplacer("_", "", "-", "", " ", "", "[", ".", "]", ".").Replace(strings.ToLower(name))
+	for _, part := range append(strings.Split(name, "."), name) {
+		if secretNames.MatchString(part) {
+			return true
+		}
+	}
+	return false
+}
+
 // masked is what encoding/json reads of a body, with the values of secret names
 // taken out. It reports false when a value was one of those.
 func masked(v any) any {
 	switch v := v.(type) {
 	case map[string]any:
 		for k, e := range v {
-			switch name := strings.NewReplacer("_", "", "-", "", " ", "").Replace(strings.ToLower(k)); {
-			case strings.Contains(name, "password") || strings.HasSuffix(name, "token"):
+			if secretName(k) {
 				v[k] = "***"
-			default:
+			} else {
 				v[k] = masked(e)
 			}
 		}
@@ -55,7 +70,7 @@ func FuzzRequestLogBody(f *testing.F) {
 	for _, s := range []string{
 		`{"password":"hunter2","a":[1,{"access_token":{"b":2}},null,true]}`, `{"a":{"pass\u0077ord":"hunter2"}}`,
 		`[[],{},"x",1e5]`, `{"password":"hunter2`, `{"password" "hunter2"}`, `{"a":1} hunter2`, "\"\xff\"", `{"a":"` + strings.Repeat("ก", 90) + `"}`,
-		`{"token":1,"token":2}`,
+		`{"token":1,"token":2}`, `{"sig":1,"PIN":[2],"a.otp":3,"user[pwd]":4,"spin":5}`,
 	} {
 		f.Add([]byte(s))
 	}
