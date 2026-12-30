@@ -224,7 +224,7 @@ jobs:
             MONGO_SERVER=$(bash mongolog/server.sh "$image" "$(mktemp -d)")
             export MONGO_SERVER
             "$MONGO_SERVER" --version
-            go test -race -count=8 -run TestRecordsOutliveThePrimary ./mongolog || status=1
+            go test -race -count=12 -run TestRecordsOutliveThePrimary ./mongolog || status=1
           done
           exit $status
 

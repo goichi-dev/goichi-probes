@@ -88,6 +88,13 @@ func startSet(t *testing.T) *replicaSet {
 		primary, secondaries := s.states(ctx)
 		return primary != "" && secondaries == 2
 	})
+	// Nor can one that has not found the primary yet: MongoDB 4.4 asks a server that hangs for 30 seconds
+	// before it looks at another, and no write reaches a majority until then.
+	all := s.client().Database("probe").Collection("ready", options.Collection().SetWriteConcern(&writeconcern.WriteConcern{W: 3}))
+	s.wait("a write on all three", func(ctx context.Context) bool {
+		_, err := all.InsertOne(ctx, bson.D{})
+		return err == nil
+	})
 	return s
 }
 
