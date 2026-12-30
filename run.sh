@@ -33,7 +33,7 @@ if [ -n "$ref" ]; then
     ref=$sha
   fi
   retry go get "github.com/goichi-dev/goichi@$ref"
-  for m in session/redisstore middleware/redislimit pubsub/redisbroker middleware/redisidempotency middleware/rediscache autotls; do
+  for m in session/redisstore middleware/redislimit pubsub/redisbroker middleware/redisidempotency middleware/rediscache middleware/mongolog autotls; do
     go get "github.com/goichi-dev/goichi/$m@$ref" 2>/dev/null ||
       echo "$m has no $ref, keeping the pinned version"
   done
@@ -41,7 +41,7 @@ if [ -n "$ref" ]; then
 fi
 if [ -n "$local_dir" ]; then
   go mod edit -replace "github.com/goichi-dev/goichi=$local_dir"
-  for m in session/redisstore middleware/redislimit pubsub/redisbroker middleware/redisidempotency middleware/rediscache autotls; do
+  for m in session/redisstore middleware/redislimit pubsub/redisbroker middleware/redisidempotency middleware/rediscache middleware/mongolog autotls; do
     go mod edit -replace "github.com/goichi-dev/goichi/$m=$local_dir/$m"
   done
   retry go mod tidy
@@ -49,7 +49,7 @@ fi
 retry go mod download
 echo "goichi $(go list -m -f '{{.Version}}{{with .Replace}} => {{.Path}}{{end}}' github.com/goichi-dev/goichi)"
 
-probes="${PROBES:-release ipv6 mcphttp errors panics shutdown http websocket proxy crosstalk logs docs httpclient ratelimit cors session upload options nethttp pubsub sentinel idempotency webhook cachestore autotls typed workers fuzz}"
+probes="${PROBES:-release ipv6 mcphttp errors panics shutdown http websocket proxy crosstalk logs docs httpclient ratelimit cors session upload options nethttp pubsub sentinel idempotency webhook cachestore requestlog mongolog autotls typed workers fuzz}"
 kept=""
 for p in $probes; do
   [[ " ${SKIP:-} " == *" $p "* ]] || kept="$kept $p"
@@ -108,7 +108,7 @@ for p in $probes; do
       echo "-- with Redis"
       go test -count=1 ./session || status=1
     fi
-  elif [ "$p" = panics ] || [ "$p" = shutdown ] || [ "$p" = crosstalk ] || [ "$p" = docs ] || [ "$p" = httpclient ] || [ "$p" = ratelimit ] || [ "$p" = logs ] || [ "$p" = cors ] || [ "$p" = upload ] || [ "$p" = options ] || [ "$p" = nethttp ] || [ "$p" = pubsub ] || [ "$p" = sentinel ] || [ "$p" = idempotency ] || [ "$p" = webhook ] || [ "$p" = cachestore ] || [ "$p" = autotls ] || [ "$p" = typed ]; then
+  elif [ "$p" = panics ] || [ "$p" = shutdown ] || [ "$p" = crosstalk ] || [ "$p" = docs ] || [ "$p" = httpclient ] || [ "$p" = ratelimit ] || [ "$p" = logs ] || [ "$p" = cors ] || [ "$p" = upload ] || [ "$p" = options ] || [ "$p" = nethttp ] || [ "$p" = pubsub ] || [ "$p" = sentinel ] || [ "$p" = idempotency ] || [ "$p" = webhook ] || [ "$p" = cachestore ] || [ "$p" = requestlog ] || [ "$p" = mongolog ] || [ "$p" = autotls ] || [ "$p" = typed ]; then
     go test -count=1 "./$p" || status=1
   elif [ "$p" = workers ]; then
     [ -d workers/node_modules/wrangler ] || (cd workers && retry npm ci --ignore-scripts --no-audit --no-fund)
