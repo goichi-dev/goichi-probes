@@ -221,3 +221,46 @@ func TestRecord(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+// Requests that end at the same time share the buffers of the masking.
+func TestRecordsDoNotMix(t *testing.T) {
+	m := &memory{ids: map[uuid.UUID]int{}}
+	l := middleware.NewRequestLog(middleware.RequestLogConfig{Writer: m, Bodies: true, BatchSize: 7, MaxBytes: 1 << 30})
+	body := func(id string) string {
+		return `{"id":"` + id + `","a_` + id + `":[` + strings.Repeat(`"`+id+`",`, len(id)*3) + `1],"password":"***"}`
+	}
+	h := l.Middleware()(func(c *core.Context) error {
+		c.RequestCtx.SetContentType("application/json")
+		c.RequestCtx.SetBody(c.RequestCtx.Request.Body())
+		return nil
+	})
+	const workers, each = 16, 500
+	var wg sync.WaitGroup
+	for g := range workers {
+		wg.Go(func() {
+			c := &core.Context{RequestCtx: &fasthttp.RequestCtx{}}
+			for i := range each {
+				id := strings.Repeat(string(rune('a'+g)), 1+i%40)
+				c.RequestCtx.Request.Reset()
+				c.RequestCtx.Response.Reset()
+				c.RequestCtx.Request.SetRequestURI("/" + id + "?id=" + id)
+				c.RequestCtx.Request.Header.SetContentType("application/json")
+				c.RequestCtx.Request.SetBodyString(strings.Replace(body(id), "***", "hunter2", 1))
+				if err := h(c); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	l.Close()
+	if len(m.records) != workers*each {
+		t.Fatalf("%d records", len(m.records))
+	}
+	for _, r := range m.records {
+		id := strings.TrimPrefix(r.Path, "/")
+		if want := body(id); r.RequestBody != want || r.ResponseBody != want || r.Query != "id="+id {
+			t.Fatalf("mixed: %+v", r)
+		}
+	}
+}
