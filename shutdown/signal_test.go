@@ -35,7 +35,11 @@ func TestMain(m *testing.M) {
 	if mode == "" {
 		os.Exit(m.Run())
 	}
-	app := goichi.New(goichi.Config{Server: goichi.ServerConfig{Multiprocess: mode == "children", NumChildren: 2}})
+	server := goichi.ServerConfig{Multiprocess: mode != "single"}
+	if mode == "children" {
+		server.NumChildren = 2
+	}
+	app := goichi.New(goichi.Config{Server: server})
 	app.OnShutdown(func() { fmt.Println("HOOK", os.Getpid()) })
 	app.GET("/ok", func(c goichi.Context) error { return c.JSON("ok") })
 	app.GET("/stop", func(c goichi.Context) error {
@@ -82,18 +86,23 @@ func TestMain(m *testing.M) {
 }
 
 // The process that was started ends every process it started, told to by a signal or by
-// Stop in its own code, which it calls here when its standard input is closed.
+// Stop in its own code, which it calls here when its standard input is closed. Without
+// NumChildren it starts GOMAXPROCS processes, which is what a container may use, and not
+// one for every CPU of the machine.
 func TestSignalStopsEveryProcess(t *testing.T) {
 	for _, tt := range []struct {
 		mode      string
 		processes int
 		signal    bool
-	}{{"single", 1, true}, {"children", 3, true}, {"single", 1, false}, {"children", 3, false}} {
+	}{{"single", 1, true}, {"children", 3, true}, {"single", 1, false}, {"children", 3, false}, {"counted", 3, true}} {
 		processes := tt.processes
 		t.Run(fmt.Sprintf("%s signal=%v", tt.mode, tt.signal), func(t *testing.T) {
 			port := freePort(t)
 			cmd := exec.Command(os.Args[0])
 			cmd.Env = append(os.Environ(), caseEnv+"="+tt.mode, portEnv+"="+strconv.Itoa(port), stopEnv+"=1")
+			if tt.mode == "counted" {
+				cmd.Env = append(cmd.Env, "GOMAXPROCS=2")
+			}
 			in, err := cmd.StdinPipe()
 			if err != nil {
 				t.Fatal(err)
