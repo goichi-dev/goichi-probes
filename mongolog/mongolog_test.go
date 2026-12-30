@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -40,8 +41,9 @@ func TestRecordsOutliveThePrimary(t *testing.T) {
 			t.Parallel()
 			s := startSet(t)
 			coll := s.client().Database("probe").Collection("requests")
+			tries := &watched{to: mongolog.New(coll), since: time.Now()}
 			l := middleware.NewRequestLog(middleware.RequestLogConfig{
-				Writer: mongolog.New(coll), FlushEvery: 20 * time.Millisecond, WriteTimeout: 3 * time.Second, CloseTimeout: recovery,
+				Writer: tries, FlushEvery: 20 * time.Millisecond, WriteTimeout: 3 * time.Second, CloseTimeout: recovery,
 			})
 			app := goichi.New()
 			app.Use(l.Middleware())
@@ -77,7 +79,8 @@ func TestRecordsOutliveThePrimary(t *testing.T) {
 			for l.Stats().Written < before+100 {
 				send(200 * time.Millisecond)
 				if time.Since(start) > recovery {
-					t.Fatalf("no records are written: %+v", l.Stats())
+					s.explain()
+					t.Fatalf("no records are written: %+v\nfrozen or gone since %v, the writes:\n%s", l.Stats(), start.Sub(tries.since), tries)
 				}
 			}
 			t.Logf("%s: records are written %v after, %d waited, slowest request %v", how, time.Since(start).Round(time.Millisecond), l.Stats().Waiting, slowest)
@@ -96,6 +99,31 @@ func TestRecordsOutliveThePrimary(t *testing.T) {
 			}
 		})
 	}
+}
+
+// watched keeps what became of the last writes, for the message of a failed test.
+type watched struct {
+	to    middleware.RequestLogWriter
+	since time.Time
+
+	mu    sync.Mutex
+	lines []string
+}
+
+func (w *watched) WriteRequests(ctx context.Context, batch []middleware.RequestRecord) error {
+	start := time.Now()
+	err := w.to.WriteRequests(ctx, batch)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.lines = append(w.lines, fmt.Sprintf("%v: %d records in %v: %v", start.Sub(w.since).Round(time.Millisecond), len(batch), time.Since(start).Round(time.Millisecond), err))
+	w.lines = w.lines[max(0, len(w.lines)-20):]
+	return err
+}
+
+func (w *watched) String() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return strings.Join(w.lines, "\n")
 }
 
 func TestWriter(t *testing.T) {
