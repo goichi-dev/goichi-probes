@@ -324,6 +324,23 @@ type Same = struct {
 	A string // alias-text
 }
 `,
+		"main_test.go": `package main
+
+import (
+	"reflect"
+	"testing"
+
+	"example.org/app/apidocs"
+)
+
+func TestReq(t *testing.T) {
+	r := reflect.TypeFor[Req]()
+	if got := apidocs.FieldComments(r, r.Field(0)); got != "ของ main" {
+		t.Fatalf("%s: %q", r.PkgPath(), got)
+	}
+}
+`,
+		"tool/main.go": "package main\n\ntype Req struct {\n\tB string // of-tool\n}\n\nfunc main() {}\n",
 		"main.go": `package main
 
 import (
@@ -387,6 +404,9 @@ func main() {
 		"Hidden=\"\"\nQuery=\"คำค้น\"\nsmall=\"\"\nNone=\"\"\nID=\"รหัส\"\nItems=\"รายการ\"\nA=\"\"\nA=\"\"\nB=\"same\"\nA=\"ของ main\"\nA=\"\"\n"
 	if err != nil || got != want {
 		t.Errorf("%v got\n%s\nwant\n%s", err, got, want)
+	}
+	if text, err := run("", "go", "test", "."); err != nil {
+		t.Errorf("a type of package main in a test: %v %s", err, text)
 	}
 	if err := os.WriteFile(out, bytes.ReplaceAll(src, []byte("\n"), []byte("\r\n")), 0o644); err != nil {
 		t.Fatal(err)
