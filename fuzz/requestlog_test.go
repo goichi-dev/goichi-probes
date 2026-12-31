@@ -38,21 +38,25 @@ func secretName(name string) bool {
 	return false
 }
 
-// masked is what encoding/json reads of a body, with the values of secret names
-// taken out. It reports false when a value was one of those.
-func masked(v any) any {
+// unreadable is true for a name with half of a surrogate pair, which encoding/json
+// reads as U+FFFD: goichi masks its value, as it cannot tell what the name says.
+func unreadable(name string) bool { return strings.ContainsRune(name, utf8.RuneError) }
+
+// masked is what encoding/json reads of a body, with the values of the names that
+// hide accepts taken out.
+func masked(v any, hide func(string) bool) any {
 	switch v := v.(type) {
 	case map[string]any:
 		for k, e := range v {
-			if secretName(k) {
+			if hide(k) {
 				v[k] = "***"
 			} else {
-				v[k] = masked(e)
+				v[k] = masked(e, hide)
 			}
 		}
 	case []any:
 		for i := range v {
-			v[i] = masked(v[i])
+			v[i] = masked(v[i], hide)
 		}
 	}
 	return v
@@ -71,6 +75,7 @@ func FuzzRequestLogBody(f *testing.F) {
 		`{"password":"hunter2","a":[1,{"access_token":{"b":2}},null,true]}`, `{"a":{"pass\u0077ord":"hunter2"}}`,
 		`[[],{},"x",1e5]`, `{"password":"hunter2`, `{"password" "hunter2"}`, `{"a":1} hunter2`, "\"\xff\"", `{"a":"` + strings.Repeat("ก", 90) + `"}`,
 		`{"token":1,"token":2}`, `{"sig":1,"PIN":[2],"a.otp":3,"user[pwd]":4,"spin":5}`,
+		`{"\ud800":1,"\udc00a":[2],"pass\ud800word":3,"\ufffd":4,"\ud83d\ude00":5}`,
 	} {
 		f.Add([]byte(s))
 	}
@@ -101,12 +106,13 @@ func FuzzRequestLogBody(f *testing.F) {
 		if err := json.Unmarshal([]byte(r.RequestBody), &got); err != nil {
 			t.Fatal("kept something that is not JSON")
 		}
-		if again := masked(got); !reflect.DeepEqual(masked(want), again) {
+		either := func(name string) bool { return secretName(name) || unreadable(name) }
+		if !reflect.DeepEqual(masked(want, either), masked(got, either)) {
 			t.Fatal("kept another body")
 		}
 		var raw any
 		_ = json.Unmarshal([]byte(r.RequestBody), &raw)
-		if !reflect.DeepEqual(raw, masked(raw)) {
+		if !reflect.DeepEqual(raw, masked(raw, secretName)) {
 			t.Fatal("kept a secret")
 		}
 	})
