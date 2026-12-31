@@ -63,6 +63,14 @@ func TestRecordsOutliveThePrimary(t *testing.T) {
 				}
 			}
 			send(time.Second)
+			// MongoDB 4.4 keeps the insert that makes a collection waiting for 30 s when the
+			// primary freezes in the middle of it.
+			for begin := time.Now(); l.Stats().Written == 0; send(20 * time.Millisecond) {
+				if time.Since(begin) > recovery {
+					s.explain()
+					t.Fatalf("nothing is written before the primary goes: %+v\n%s", l.Stats(), tries)
+				}
+			}
 			old := s.primary(t.Context())
 			start := time.Now()
 			switch how {
