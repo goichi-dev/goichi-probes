@@ -174,8 +174,15 @@ func exampleOf[T any](t *testing.T, want string) {
 		if got := app.MissingDocs(); len(got) != 1 || !strings.Contains(got[0], "example") {
 			t.Errorf("%T is taken: %q", *new(T), got)
 		}
-		if err := app.Listen("127.0.0.1:0"); err == nil {
-			t.Errorf("%T starts", *new(T))
+		stopped := make(chan error, 1)
+		go func() { stopped <- app.Listen("127.0.0.1:0") }()
+		select {
+		case err := <-stopped:
+			if err == nil {
+				t.Errorf("%T starts", *new(T))
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%T starts", *new(T))
 		}
 		return
 	}
