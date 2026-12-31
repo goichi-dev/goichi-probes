@@ -152,6 +152,11 @@ func TestMissingDocs(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
+	ids := goichi.New(goichi.Config{Docs: goichi.DocsConfig{Enable: true, Auto: true}})
+	goichi.Get(ids, "/x/:id2/:id", func(goichi.Context, struct{}) (struct{}, error) { return struct{}{}, nil }).Summary("x")
+	if got := ids.MissingDocs(); len(got) != 2 {
+		t.Errorf("two parameters are missing: %q", got)
+	}
 	all := func(reflect.Type, reflect.StructField) string { return "x" }
 	if got := describedApp(&asked, all).MissingDocs(); len(got) != 2 {
 		t.Errorf("only the path and the summary are missing: %q", got)
