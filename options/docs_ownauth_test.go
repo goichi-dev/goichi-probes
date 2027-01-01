@@ -43,11 +43,19 @@ func TestTypedBytesHaveTheirContentType(t *testing.T) {
 	goichi.Get(app, "/reply", func(goichi.Context, struct{}) (goichi.Reply[string], error) {
 		return goichi.Reply[string]{Status: 202, Body: "a,b"}, nil
 	}).ResponseContentType("text/csv")
+	goichi.Get(app, "/text", func(c goichi.Context, _ struct{}) (string, error) {
+		c.SetHeader("Content-Type", "text/html")
+		return "<b>x</b>", nil
+	})
+	goichi.Get(app, "/csv", func(c goichi.Context, _ struct{}) (string, error) {
+		c.SetHeader("Content-Type", "text/html")
+		return "<b>x</b>", nil
+	}).ResponseContentType("text/csv")
 	goichi.Get(app, "/refused", func(goichi.Context, struct{}) ([]byte, error) {
 		return nil, &goichi.HTTPError{Status: 404, Message: "no"}
 	}).ResponseContentType("image/png")
 	for path, want := range map[string]string{
-		"/none": "application/octet-stream", "/route": "image/png", "/handler": "image/gif", "/reply": "text/csv", "/refused": "application/json",
+		"/none": "application/octet-stream", "/route": "image/png", "/handler": "image/gif", "/reply": "text/csv", "/text": "text/plain; charset=utf-8", "/csv": "text/csv", "/refused": "application/json",
 	} {
 		resp, err := app.Test(httptest.NewRequest("GET", path, nil))
 		if err != nil {
