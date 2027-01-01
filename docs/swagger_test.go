@@ -13,12 +13,12 @@ import (
 	"github.com/goichi-dev/goichi"
 )
 
-type upload struct {
+type optionalUpload struct {
 	Kind string                `form:"kind"`
 	File *multipart.FileHeader `form:"file"`
 }
 
-type mustUpload struct {
+type requiredUpload struct {
 	File *multipart.FileHeader `form:"file" validate:"required"`
 }
 
@@ -109,8 +109,8 @@ func TestDocsDoNotTakeThePathOfAnotherRoute(t *testing.T) {
 
 func TestDocsOfferTheTypeThatCarriesAFile(t *testing.T) {
 	app := goichi.New(goichi.Config{Docs: goichi.DocsConfig{Enable: true, Auto: true}})
-	goichi.Post(app, "/may", func(goichi.Context, upload) (string, error) { return "", nil })
-	goichi.Post(app, "/must", func(goichi.Context, mustUpload) (string, error) { return "", nil })
+	goichi.Post(app, "/may", func(goichi.Context, optionalUpload) (string, error) { return "", nil })
+	goichi.Post(app, "/must", func(goichi.Context, requiredUpload) (string, error) { return "", nil })
 	_, _, doc := page(t, app, "/docs/openapi.json")
 	_, may, _ := strings.Cut(doc, `"/may"`)
 	may, must, _ := strings.Cut(may, `"/must"`)
