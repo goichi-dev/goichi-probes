@@ -1,4 +1,4 @@
-package options
+package docs
 
 import (
 	"crypto/sha256"
