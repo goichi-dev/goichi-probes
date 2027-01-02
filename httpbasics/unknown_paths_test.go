@@ -272,3 +272,44 @@ func TestRequireContentType(t *testing.T) {
 		}
 	}
 }
+
+type noteQuery struct {
+	Page int    `query:"page"`
+	ID   string `param:"id"`
+}
+
+func TestBodyNoFieldTakes(t *testing.T) {
+	for _, strict := range []bool{false, true} {
+		app := goichi.New(goichi.Config{JSON: goichi.JSONCodec{RequireContentType: strict}})
+		show := func(c goichi.Context, q noteQuery) (string, error) { return fmt.Sprint(q.ID, q.Page), nil }
+		goichi.Get(app, "/n/:id", show)
+		goichi.Delete(app, "/n/:id", show)
+		goichi.Put(app, "/n/:id", show)
+		app.PATCH("/n/:id", func(c goichi.Context) error {
+			var q noteQuery
+			if err := c.Bind(&q); err != nil {
+				return err
+			}
+			return c.Text(fmt.Sprint(q.ID, q.Page))
+		})
+		for _, method := range []string{"GET", "DELETE", "PUT", "PATCH"} {
+			for _, ct := range []string{"application/json", "text/plain", "application/x-www-form-urlencoded", "multipart/form-data", ""} {
+				for _, body := range []string{"", "{", `{"ID":"evil","Page":9}`, "page=9&id=evil"} {
+					req := httptest.NewRequest(method, "/n/a?page=2", strings.NewReader(body))
+					if ct != "" {
+						req.Header.Set("Content-Type", ct)
+					}
+					res, err := app.Test(req)
+					if err != nil {
+						t.Fatal(err)
+					}
+					got, _ := io.ReadAll(res.Body)
+					_ = res.Body.Close()
+					if res.StatusCode != 200 || string(got) != "a2" {
+						t.Errorf("strict %v, %s, %q %q: %d %s", strict, method, ct, body, res.StatusCode, got)
+					}
+				}
+			}
+		}
+	}
+}
