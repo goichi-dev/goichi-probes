@@ -88,13 +88,19 @@ func TestServerSurvives(t *testing.T) {
 	}
 }
 
+// lastPort keeps to ports the system does not give to outgoing connections: with hundreds of
+// them at once one takes a port between the look and the server that wants it.
+var lastPort atomic.Int32
+
 func freePort() (int, error) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return 0, err
+	for range 10_000 {
+		port := 20_000 + int(lastPort.Add(1))%10_000
+		if ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port)); err == nil {
+			_ = ln.Close()
+			return port, nil
+		}
 	}
-	defer ln.Close()
-	return ln.Addr().(*net.TCPAddr).Port, nil
+	return 0, errors.New("no free port")
 }
 
 func local(port int) protocol.ProtocolConfig {
